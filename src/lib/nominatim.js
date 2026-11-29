@@ -3,10 +3,10 @@
 // So we search only when the user presses Search, queue requests 1.1 s apart,
 // and keep results in memory.
 
-const URL_BASE = 'https://nominatim.openstreetmap.org/search';
-// Bengaluru area: left, top, right, bottom
-const VIEWBOX = '77.35,13.20,77.90,12.70';
-const MIN_GAP_MS = 1100;
+  const URL_BASE = 'https://nominatim.openstreetmap.org/search';
+  // Bengaluru area: left, top, right, bottom
+  const VIEWBOX = '77.35,13.20,77.90,12.70';
+  const MIN_GAP_MS = 1100;
 
 const cache = new Map();
 let lastRequest = 0;

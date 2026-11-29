@@ -62,9 +62,11 @@ Only **approved** reports count. Edge cases: one ORS route → retry with detour
 ## Commands
 - `npm run dev` — app at http://localhost:5173. A small plugin in `vite.config.js` also runs the `api/*.js` handlers locally (reads server vars from `.env`), so no Vercel CLI is needed in dev. Files under `api/_lib/` are never exposed as routes.
 - `npm run build` — production build to `dist/`.
-- Tests (Vitest) arrive in Phase 2.
+- `npm test` — Vitest scoring tests (`tests/scoring.test.js`).
+- `node scripts/scoreDemo.js <routes.json>` — dev helper: scores saved ORS routes day vs night.
 - ORS base URL is now `https://api.heigit.org/openrouteservice/v2/...` (old `api.openrouteservice.org` returns 410 since 2026-11-24; same key works).
 - Extra optional env var `VITE_NOMINATIM_EMAIL` (contact email for the Nominatim usage policy).
 
 ## Progress
-- Phase 1 (setup, map, search, routes): built.
+- Phase 1 (setup, map, search, routes): done, pushed.
+- Phase 2 (scoring engine, Why panel, slider, departure time): built. Uses TEMPORARY `src/data/sampleReports.js` and `src/data/policeStations.json` (empty: Overpass was down) — replace with Supabase + `osm_cache` in Phase 3.

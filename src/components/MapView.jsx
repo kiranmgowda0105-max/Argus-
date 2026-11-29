@@ -18,7 +18,9 @@ function FitBounds({ routes, from, to }) {
   return null;
 }
 
-export default function MapView({ routes = [], selectedId, onSelect, from, to }) {
+const REPORT_COLORS = { harassment: '#be123c', isolated: '#9333ea', lighting: '#ca8a04', cctv: '#475569' };
+
+export default function MapView({ routes = [], selectedId, onSelect, from, to, reports = [], stations = [] }) {
   // Draw the selected route last so it sits on top.
   const ordered = [...routes].sort((a, b) => (a.id === selectedId) - (b.id === selectedId));
   return (
@@ -27,6 +29,16 @@ export default function MapView({ routes = [], selectedId, onSelect, from, to })
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
+      {stations.map((s, i) => (
+        <CircleMarker key={`ps-${i}`} center={[s.lat, s.lng]} radius={5} pathOptions={{ color: '#1e3a8a', weight: 2, fillColor: '#3b82f6', fillOpacity: 0.9 }}>
+          <Tooltip>{s.name} (police station, OpenStreetMap)</Tooltip>
+        </CircleMarker>
+      ))}
+      {reports.map((r) => (
+        <CircleMarker key={r.id} center={[r.lat, r.lng]} radius={6} pathOptions={{ color: '#fff', weight: 2, fillColor: REPORT_COLORS[r.category] ?? '#be123c', fillOpacity: 0.95 }}>
+          <Tooltip>{r.is_sample ? 'Sample data: ' : ''}{r.category} report</Tooltip>
+        </CircleMarker>
+      ))}
       {ordered.map((r) => {
         const idx = routes.indexOf(r);
         const selected = r.id === selectedId;

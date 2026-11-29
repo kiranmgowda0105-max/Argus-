@@ -1,14 +1,23 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import MapView, { ROUTE_COLORS } from '../components/MapView.jsx';
 import RouteCard from '../components/RouteCard.jsx';
+import WhyPanel from '../components/WhyPanel.jsx';
+import SafetySlider from '../components/SafetySlider.jsx';
+import DepartureTime from '../components/DepartureTime.jsx';
 import { geocode } from '../lib/nominatim.js';
 import { fetchRoutes } from '../lib/ors.js';
+import { scoreRoute, recommend } from '../lib/scoring.js';
+import { DEFAULT_SAFETY_WEIGHT, SCORE_DISCLAIMER } from '../lib/config.js';
+// TEMPORARY until Phase 3 (Supabase reports + cached Overpass police stations):
+import { getSampleReports } from '../data/sampleReports.js';
+import policeStations from '../data/policeStations.json';
 
 const EMPTY = { text: '', options: [], selected: null };
 const PROFILES = [
   { id: 'foot-walking', label: 'Walk' },
   { id: 'driving-car', label: 'Drive' },
 ];
+const SAMPLE_REPORTS = getSampleReports();
 
 function PlaceField({ label, placeholder, field, onChange, onPick }) {
   return (
@@ -44,11 +53,27 @@ export default function Home() {
   const [from, setFrom] = useState(EMPTY);
   const [to, setTo] = useState(EMPTY);
   const [profile, setProfile] = useState('foot-walking');
+  const [departAt, setDepartAt] = useState(''); // '' = leave now
+  const [safetyWeight, setSafetyWeight] = useState(DEFAULT_SAFETY_WEIGHT);
   const [status, setStatus] = useState('idle'); // idle | geocoding | routing
   const [error, setError] = useState('');
   const [routes, setRoutes] = useState([]);
   const [note, setNote] = useState('');
   const [selectedId, setSelectedId] = useState(null);
+
+  // Score every route in the browser. Changing the departure time re-scores instantly (no new API call).
+  const scored = useMemo(() => {
+    const now = new Date();
+    const when = departAt ? new Date(departAt) : now;
+    return routes.map((r) => ({ ...r, safety: scoreRoute(r, SAMPLE_REPORTS, policeStations, { when, now }) }));
+  }, [routes, departAt]);
+
+  const rec = useMemo(() => recommend(scored, safetyWeight), [scored, safetyWeight]);
+
+  // Whenever the recommendation changes (new routes, time or slider), highlight it.
+  useEffect(() => {
+    setSelectedId(rec.recommendedId);
+  }, [rec.recommendedId]);
 
   async function loadRoutes(start, end, prof) {
     setStatus('routing');
@@ -58,7 +83,6 @@ export default function Home() {
       const data = await fetchRoutes(start, end, prof);
       setRoutes(data.routes);
       setNote(data.note || '');
-      setSelectedId(data.routes[0]?.id ?? null);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -110,18 +134,28 @@ export default function Home() {
   }
 
   const busy = status !== 'idle';
-  const fastestId = routes.length ? routes.reduce((a, b) => (b.durationMin < a.durationMin ? b : a)).id : null;
+  const selectedIndex = scored.findIndex((r) => r.id === selectedId);
+  const selected = scored[selectedIndex];
 
   return (
     <div className="flex h-full flex-col md:flex-row">
       <div className="h-[45vh] shrink-0 md:h-full md:flex-1">
-        <MapView routes={routes} selectedId={selectedId} onSelect={setSelectedId} from={from.selected} to={to.selected} />
+        <MapView
+          routes={scored}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          from={from.selected}
+          to={to.selected}
+          reports={SAMPLE_REPORTS}
+          stations={scored.length ? policeStations : []}
+        />
       </div>
 
-      <section className="flex-1 overflow-y-auto p-4 md:w-[420px] md:flex-none">
+      <section className="flex-1 overflow-y-auto p-4 md:w-[440px] md:flex-none">
         <form onSubmit={handleSubmit} className="space-y-3">
           <PlaceField label="From" placeholder="e.g. Koramangala" field={from} onChange={setFrom} onPick={(p) => pick('from', p)} />
           <PlaceField label="To" placeholder="e.g. MG Road" field={to} onChange={setTo} onPick={(p) => pick('to', p)} />
+          <DepartureTime value={departAt} onChange={setDepartAt} />
 
           <div className="grid grid-cols-2 gap-2" role="group" aria-label="Travel mode">
             {PROFILES.map((p) => (
@@ -143,22 +177,42 @@ export default function Home() {
 
         {error && <p className="mt-4 rounded-xl bg-red-50 p-3 text-red-800">{error}</p>}
 
-        {routes.length > 0 && (
-          <div className="mt-5 space-y-2">
-            <h2 className="font-semibold">{routes.length} route{routes.length > 1 ? 's' : ''} found</h2>
+        {scored.length > 0 && (
+          <div className="mt-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold">{scored.length} route{scored.length > 1 ? 's' : ''} found</h2>
+              <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700">Sample data</span>
+            </div>
             {note && <p className="rounded-xl bg-slate-100 p-3 text-sm text-slate-700">{note}</p>}
-            {routes.map((r, i) => (
-              <RouteCard
-                key={r.id}
-                route={r}
-                index={i}
-                color={ROUTE_COLORS[i % ROUTE_COLORS.length]}
-                fastest={r.id === fastestId}
-                selected={r.id === selectedId}
-                onSelect={() => setSelectedId(r.id)}
+
+            <div className="space-y-2">
+              {scored.map((r, i) => (
+                <RouteCard
+                  key={r.id}
+                  route={r}
+                  index={i}
+                  color={ROUTE_COLORS[i % ROUTE_COLORS.length]}
+                  fastest={r.id === rec.fastestId}
+                  safest={scored.length > 1 && r.id === rec.safestId}
+                  recommended={scored.length > 1 && r.id === rec.recommendedId}
+                  selected={r.id === selectedId}
+                  onSelect={() => setSelectedId(r.id)}
+                />
+              ))}
+            </div>
+
+            {scored.length > 1 && (
+              <SafetySlider
+                value={safetyWeight}
+                onChange={setSafetyWeight}
+                routes={scored}
+                recommendedId={rec.recommendedId}
+                fastestId={rec.fastestId}
               />
-            ))}
-            <p className="pt-2 text-xs text-slate-500">Safety scores for each route are added in the next phase.</p>
+            )}
+
+            {selected && <WhyPanel route={selected} index={selectedIndex} />}
+            {!selected && <p className="text-xs text-slate-500">{SCORE_DISCLAIMER}</p>}
           </div>
         )}
       </section>
