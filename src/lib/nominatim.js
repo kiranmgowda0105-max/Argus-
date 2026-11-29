@@ -1,0 +1,60 @@
+// Place search with Nominatim (OpenStreetMap).
+// Usage policy: max 1 request per second, no autocomplete, identify the app, cache results.
+// So we search only when the user presses Search, queue requests 1.1 s apart,
+// and keep results in memory.
+
+const URL_BASE = 'https://nominatim.openstreetmap.org/search';
+// Bengaluru area: left, top, right, bottom
+const VIEWBOX = '77.35,13.20,77.90,12.70';
+const MIN_GAP_MS = 1100;
+
+const cache = new Map();
+let lastRequest = 0;
+let queue = Promise.resolve();
+
+function schedule(fn) {
+  const run = queue.then(async () => {
+    const wait = lastRequest + MIN_GAP_MS - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    lastRequest = Date.now();
+    return fn();
+  });
+  queue = run.catch(() => {});
+  return run;
+}
+
+// Returns up to 5 places: [{ name, fullName, lat, lng }]
+export async function geocode(query) {
+  const q = query.trim();
+  if (!q) return [];
+  const key = q.toLowerCase();
+  if (cache.has(key)) return cache.get(key);
+
+  const params = new URLSearchParams({
+    q,
+    format: 'jsonv2',
+    limit: '5',
+    countrycodes: 'in',
+    viewbox: VIEWBOX,
+    bounded: '1',
+    'accept-language': 'en',
+  });
+  const email = import.meta.env.VITE_NOMINATIM_EMAIL;
+  if (email) params.set('email', email);
+
+  const data = await schedule(async () => {
+    const res = await fetch(`${URL_BASE}?${params}`);
+    if (res.status === 429) throw new Error('Place search is busy. Wait a few seconds and try again.');
+    if (!res.ok) throw new Error(`Place search failed (${res.status})`);
+    return res.json();
+  });
+
+  const results = data.map((p) => ({
+    name: p.display_name.split(',').slice(0, 3).join(','),
+    fullName: p.display_name,
+    lat: Number(p.lat),
+    lng: Number(p.lon),
+  }));
+  cache.set(key, results);
+  return results;
+}
