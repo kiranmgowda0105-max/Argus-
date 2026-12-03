@@ -69,6 +69,7 @@ OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (type
 - `npm test` — Vitest (`tests/scoring.test.js`, `tests/openingHours.test.js`).
 - `npm run seed` / `npm run seed:clear` — insert (after clearing) / delete all sample data (service role, reads `.env`). SQL alternative: `select public.delete_sample_data();`
 - `npm run osm:prefetch` — warm `osm_cache` for the demo area with retry/backoff.
+- `npm run check:rls` — 35 security checks (RLS, grants, triggers, storage) with temporary users; cleans up after itself. Run after any SQL change.
 - `node scripts/scoreDemo.js <routes.json>` — dev helper: scores saved ORS routes day vs night with the sample data.
 - Supabase keys in `.env` are the new format (`sb_publishable_…` browser, `sb_secret_…` server); supabase-js accepts them under the existing variable names.
 - ORS base URL is now `https://api.heigit.org/openrouteservice/v2/...` (old `api.openrouteservice.org` returns 410 since 2026-11-24; same key works).
@@ -77,4 +78,5 @@ OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (type
 ## Progress
 - Phase 1 (setup, map, search, routes): done, pushed.
 - Phase 2 (scoring engine, Why panel, slider, departure time): done, pushed.
-- Phase 3 (Supabase schema + RLS, auth, seed/clear sample data, OSM environment bonuses, route_ratings): built. Kiran must run `001_init.sql`, then `npm run seed`, `npm run osm:prefetch`, and set his role to admin. Route-rating form is a Phase 5 task.
+- Phase 3 (Supabase schema + RLS, auth, seed/clear sample data, OSM environment bonuses, route_ratings): done, pushed. SQL applied, seeded, Kiran is admin. Route-rating form is a Phase 5 task.
+- Phase 4 (report form + photo, report detail + confirm, admin queue, heatmap, bottom nav, check:rls): built.

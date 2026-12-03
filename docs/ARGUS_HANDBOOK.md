@@ -377,6 +377,7 @@ argon/  (repo: Argus-)
   scripts/sampleData.js    40 sample reports + 6 route ratings on demo-route streets
   scripts/fetchOsm.js      warm the OSM cache for the demo area (npm run osm:prefetch)
   scripts/scoreDemo.js     dev helper: day/night scores for saved routes
+  scripts/checkRls.js      security checks against the real database (npm run check:rls)
   supabase/migrations/001_init.sql
   src/
     components/  MapView, RouteCard, WhyPanel, SafetySlider, DepartureTime, AuthForm,
@@ -465,11 +466,12 @@ Each phase ends with: **run → test by hand → explain → commit and push**.
 - **Test:** log in, search, and see scores computed from the seeded data, with environment and rating lines in the Why panel.
 
 ### Phase 4: Reports, moderation, heatmap (Modules B + G, part 1)
-- [ ] Report form: tap the map to drop a pin, category, comment, optional photo (compressed, Supabase Storage)
-- [ ] Report detail page with a Confirm button (not own report, once only)
-- [ ] Admin queue: approve or reject pending reports (admin only)
-- [ ] Heatmap layer (Leaflet.heat) from approved reports only
-- [ ] "Sample data" badges
+- [x] Report form: tap the map (or "Use my current location") to drop a pin, category, comment, optional photo (compressed to ≤ 1 MB in the browser, EXIF/GPS stripped, uploaded to the user's own folder in Supabase Storage)
+- [x] Report detail page with a Confirm button (not own report, approved only, once only); admins can approve/reject here too
+- [x] Admin queue (`/admin`): pending reports oldest first, approve or reject; "Recent decisions" tab to undo; pending count on the nav tab
+- [x] Heatmap layer (Leaflet.heat 1.0) from approved reports only, intensity = severity × freshness × confirmations; on/off toggle
+- [x] "Sample data" badges on report pins, detail page and admin cards; bottom tab bar (Plan route / Report / Admin)
+- [x] `npm run check:rls`: 35 automated security checks against the real database (temporary users, cleaned up afterwards)
 - **Test:** submit a report as a user, approve it as admin, and see it on the heatmap and in scores. A rejected report never appears.
 
 ### Phase 5: Trips, contacts, Telegram, SOS (Module C)
@@ -554,7 +556,7 @@ Use 5 real Bengaluru source and destination pairs, each run for a day and a nigh
 - A missed check-in alert arrives **exactly once**.
 - Rejected reports never appear on the map or in scores.
 - The tracking link works without login and shows the last location.
-- RLS: a normal user cannot read other users' trips or approve reports.
+- RLS: a normal user cannot read other users' trips or approve reports. Automated by `npm run check:rls` (35 checks: profiles, reports, confirmations, moderation, trips, route ratings, sample-data cleanup, storage).
 
 ---
 

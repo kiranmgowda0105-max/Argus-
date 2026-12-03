@@ -7,6 +7,7 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [profileFor, setProfileFor] = useState(null); // user id the loaded profile belongs to
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -31,7 +32,11 @@ export function AuthProvider({ children }) {
       .select('id, name, email, role, language')
       .eq('id', userId)
       .single()
-      .then(({ data }) => !cancelled && setProfile(data));
+      .then(({ data }) => {
+        if (cancelled) return;
+        setProfile(data);
+        setProfileFor(userId);
+      });
     return () => {
       cancelled = true;
     };
@@ -42,6 +47,7 @@ export function AuthProvider({ children }) {
     user: session?.user ?? null,
     profile,
     isAdmin: profile?.role === 'admin',
+    profileLoading: Boolean(userId) && profileFor !== userId,
     loading,
     signIn: (email, password) => supabase.auth.signInWithPassword({ email, password }),
     signUp: (name, email, password) =>

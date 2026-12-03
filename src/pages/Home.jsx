@@ -9,6 +9,7 @@ import { fetchRoutes } from '../lib/ors.js';
 import { scoreRoute, recommend, prepareContext } from '../lib/scoring.js';
 import { DEFAULT_SAFETY_WEIGHT, SCORE_DISCLAIMER } from '../lib/config.js';
 import { useScoringData } from '../hooks/useScoringData.js';
+import { fetchApprovedReports, heatPoints } from '../lib/reports.js';
 
 const EMPTY = { text: '', options: [], selected: null };
 const PROFILES = [
@@ -76,6 +77,15 @@ export default function Home() {
   const [routes, setRoutes] = useState([]);
   const [note, setNote] = useState('');
   const [selectedId, setSelectedId] = useState(null);
+  const [showHeat, setShowHeat] = useState(true);
+  const [heat, setHeat] = useState([]);
+
+  // Heatmap of unsafe areas: approved reports only (RLS + the status filter keep pending/rejected out).
+  useEffect(() => {
+    fetchApprovedReports()
+      .then((r) => setHeat(heatPoints(r)))
+      .catch(() => setHeat([]));
+  }, []);
 
   // Reports, route ratings and OpenStreetMap data for the area around the routes.
   const { reports, ratings, env, envStatus, error: dataError } = useScoringData(routes);
@@ -171,8 +181,17 @@ export default function Home() {
 
   return (
     <div className="flex h-full flex-col md:flex-row">
-      <div className="h-[45vh] shrink-0 md:h-full md:flex-1">
+      <div className="relative h-[45vh] shrink-0 md:h-full md:flex-1">
+        <button
+          type="button"
+          onClick={() => setShowHeat((v) => !v)}
+          aria-pressed={showHeat}
+          className="absolute right-2 top-2 z-[1000] h-11 rounded-full bg-white px-4 text-sm font-semibold shadow"
+        >
+          {showHeat ? '🔥 Heatmap on' : 'Heatmap off'}
+        </button>
         <MapView
+          heatPoints={showHeat ? heat : []}
           routes={scored}
           selectedId={selectedId}
           onSelect={setSelectedId}

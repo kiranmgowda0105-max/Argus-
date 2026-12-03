@@ -10,7 +10,8 @@
     "test": "vitest run",
     "seed": "node --env-file=.env scripts/seedReports.js",
     "seed:clear": "node --env-file=.env scripts/seedReports.js --clear",
-    "osm:prefetch": "node --env-file=.env scripts/fetchOsm.js"
+    "osm:prefetch": "node --env-file=.env scripts/fetchOsm.js",
+    "check:rls": "node --env-file=.env scripts/checkRls.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -20,6 +21,7 @@
     "@turf/length": "^7.4.0",
     "@turf/point-to-line-distance": "^7.4.0",
     "leaflet": "^1.9.4",
+    "leaflet.heat": "^1.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-leaflet": "^5.0.0",

@@ -1,8 +1,12 @@
 import { Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
+import BottomNav from './components/BottomNav.jsx';
 import Home from './pages/Home.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
+import Report from './pages/Report.jsx';
+import ReportDetail from './pages/ReportDetail.jsx';
+import Admin from './pages/Admin.jsx';
 import { AuthProvider, useAuth } from './hooks/useAuth.jsx';
 import { supabaseConfigured } from './lib/supabase.js';
 
@@ -21,6 +25,14 @@ function Protected({ children }) {
   const location = useLocation();
   if (loading) return <p className="p-6 text-slate-500">Loading…</p>;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  return children;
+}
+
+// Admin pages. (The database enforces this too: RLS lets only admins see or moderate pending items.)
+function AdminOnly({ children }) {
+  const { isAdmin, profileLoading } = useAuth();
+  if (profileLoading) return <p className="p-6 text-slate-500">Loading…</p>;
+  if (!isAdmin) return <p className="p-6 text-slate-700">This page is for moderators only.</p>;
   return children;
 }
 
@@ -46,9 +58,13 @@ export default function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/" element={<Protected><Home /></Protected>} />
+            <Route path="/report" element={<Protected><Report /></Protected>} />
+            <Route path="/reports/:id" element={<Protected><ReportDetail /></Protected>} />
+            <Route path="/admin" element={<Protected><AdminOnly><Admin /></AdminOnly></Protected>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </main>
+        <BottomNav />
       </div>
     </AuthProvider>
   );

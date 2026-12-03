@@ -1,0 +1,165 @@
+// Security check (handbook 13.4): proves Row Level Security, column grants, triggers and storage rules
+// behave as designed, against the real Supabase project.
+//
+//   npm run check:rls
+//
+// Creates three temporary users (reporter A, user B, admin C), runs every check as those users
+// with the browser (publishable/anon) key, then deletes the users and everything they created.
+
+import { createClient } from '@supabase/supabase-js';
+
+const URL = process.env.SUPABASE_URL;
+const ANON = process.env.VITE_SUPABASE_ANON_KEY;
+const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (!URL || !ANON || !SERVICE) {
+  console.error('SUPABASE_URL, VITE_SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY must be set in .env');
+  process.exit(1);
+}
+const opts = { auth: { persistSession: false, autoRefreshToken: false } };
+const admin = createClient(URL, SERVICE, opts);
+const stamp = Date.now();
+const PASSWORD = `Chk-${stamp}-${Math.random().toString(36).slice(2)}`;
+const created = { users: [], reports: [], files: [] };
+let passed = 0, failed = 0;
+
+function check(name, ok, detail = '') {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? '✓' : '✗'} ${name}${!ok && detail ? `  → ${detail}` : ''}`);
+}
+
+async function makeUser(label) {
+  const email = `argus-check-${label}-${stamp}@example.com`;
+  const { data, error } = await admin.auth.admin.createUser({ email, password: PASSWORD, email_confirm: true, user_metadata: { name: `Check ${label}` } });
+  if (error) throw new Error(`createUser ${label}: ${error.message}`);
+  created.users.push(data.user.id);
+  const client = createClient(URL, ANON, opts);
+  const { error: e2 } = await client.auth.signInWithPassword({ email, password: PASSWORD });
+  if (e2) throw new Error(`signIn ${label}: ${e2.message}`);
+  return { id: data.user.id, db: client };
+}
+
+async function run() {
+  const A = await makeUser('a');
+  const B = await makeUser('b');
+  const C = await makeUser('c');
+  await admin.from('profiles').update({ role: 'admin' }).eq('id', C.id);
+  const anon = createClient(URL, ANON, opts);
+
+  // Profiles
+  const { data: profA } = await A.db.from('profiles').select('role, name').eq('id', A.id).single();
+  check('Sign-up trigger created a profile with role "user"', profA?.role === 'user' && profA?.name === 'Check a');
+  const { error: roleErr } = await A.db.from('profiles').update({ role: 'admin' }).eq('id', A.id);
+  check('A user cannot make themselves admin', Boolean(roleErr), 'update of role succeeded');
+  const { data: otherProf } = await B.db.from('profiles').select('id').eq('id', A.id);
+  check("A user cannot read someone else's profile", otherProf?.length === 0);
+
+  // Reports: insert
+  const { error: statusErr } = await A.db.from('reports').insert({ lat: 12.97, lng: 77.6, category: 'cctv', status: 'approved' });
+  check('A user cannot insert a report as already approved', Boolean(statusErr), 'insert with status was accepted');
+  const { data: rep, error: insErr } = await A.db.from('reports').insert({ lat: 12.97, lng: 77.6, category: 'harassment', comment: 'rls check' }).select('*').single();
+  if (rep) created.reports.push(rep.id);
+  check('A user can submit a report', !insErr && Boolean(rep), insErr?.message);
+  check('New report is forced to pending, not sample, 0 confirmations, owned by the user, severity 5',
+    rep?.status === 'pending' && rep?.is_sample === false && rep?.confirm_count === 0 && rep?.created_by === A.id && rep?.severity === 5,
+    JSON.stringify(rep));
+
+  // Reports: visibility while pending
+  const { data: bSees } = await B.db.from('reports').select('id').eq('id', rep.id);
+  check("Other users cannot see a pending report", bSees?.length === 0);
+  const { data: anonSees, error: anonErr } = await anon.from('reports').select('id').limit(1);
+  check('Logged-out visitors cannot read any reports', Boolean(anonErr) || anonSees?.length === 0);
+  const { data: aSees } = await A.db.from('reports').select('id').eq('id', rep.id);
+  check('The reporter can see their own pending report', aSees?.length === 1);
+  const { data: cSees } = await C.db.from('reports').select('id').eq('id', rep.id);
+  check('An admin can see the pending report', cSees?.length === 1);
+
+  // Moderation rights
+  const { data: aUpd } = await A.db.from('reports').update({ status: 'approved' }).eq('id', rep.id).select('id');
+  check('The reporter cannot approve their own report', !aUpd?.length);
+  const { data: bUpd } = await B.db.from('reports').update({ status: 'approved' }).eq('id', rep.id).select('id');
+  check('A normal user cannot approve reports', !bUpd?.length);
+  const { error: cntErr } = await C.db.from('reports').update({ confirm_count: 50 }).eq('id', rep.id);
+  check('Even an admin cannot edit confirm_count directly', Boolean(cntErr));
+  const { error: bConfPending } = await B.db.from('report_confirmations').insert({ report_id: rep.id });
+  check('A pending report cannot be confirmed', Boolean(bConfPending));
+
+  // Approve → visible, confirmations
+  const { data: cUpd } = await C.db.from('reports').update({ status: 'approved' }).eq('id', rep.id).select('id, status');
+  check('An admin can approve a report', cUpd?.[0]?.status === 'approved');
+  const { data: bSees2 } = await B.db.from('reports').select('id').eq('id', rep.id);
+  check('Once approved, other users can see it', bSees2?.length === 1);
+  const { error: ownConf } = await A.db.from('report_confirmations').insert({ report_id: rep.id });
+  check('The reporter cannot confirm their own report', Boolean(ownConf));
+  const { error: bConf } = await B.db.from('report_confirmations').insert({ report_id: rep.id });
+  check('Another user can confirm an approved report', !bConf, bConf?.message);
+  const { error: bConf2 } = await B.db.from('report_confirmations').insert({ report_id: rep.id });
+  check('The same user cannot confirm twice', bConf2?.code === '23505', bConf2?.message);
+  const { data: afterConf } = await B.db.from('reports').select('confirm_count').eq('id', rep.id).single();
+  check('confirm_count was updated by the trigger to 1', afterConf?.confirm_count === 1, JSON.stringify(afterConf));
+
+  // Reject → hidden again
+  await C.db.from('reports').update({ status: 'rejected' }).eq('id', rep.id);
+  const { data: bSees3 } = await B.db.from('reports').select('id').eq('id', rep.id);
+  check('A rejected report is hidden from other users', bSees3?.length === 0);
+  const { data: bApproved } = await B.db.from('reports').select('id').eq('status', 'approved').eq('id', rep.id);
+  check('A rejected report never appears in the approved list (heatmap/scoring query)', bApproved?.length === 0);
+
+  // Trips
+  const { data: trip, error: tripErr } = await A.db.from('trips').insert({ source_name: 'x', dest_name: 'y', eta: new Date(Date.now() + 3600e3).toISOString() }).select('id, share_token').single();
+  check('A user can create their own trip', !tripErr && trip?.share_token?.length === 64, tripErr?.message);
+  const { data: bTrips } = await B.db.from('trips').select('id').eq('id', trip?.id);
+  check("A user cannot read someone else's trip", bTrips?.length === 0);
+  const { data: cTrips } = await C.db.from('trips').select('id').eq('id', trip?.id);
+  check("Not even an admin can read someone else's trip from the browser", cTrips?.length === 0);
+
+  // Route ratings
+  const geometry = [[77.6, 12.97], [77.601, 12.971], [77.602, 12.972]];
+  const { error: rrErr } = await A.db.from('route_ratings').insert({ trip_id: trip?.id, rating: 4, tags: ['well_lit'], comment: 'private note', geometry });
+  check('A user can rate their own trip', !rrErr, rrErr?.message);
+  const { error: rrOther } = await B.db.from('route_ratings').insert({ trip_id: trip?.id, rating: 1, geometry });
+  check("A user cannot rate someone else's trip", Boolean(rrOther));
+  const { error: rrTag } = await A.db.from('route_ratings').insert({ rating: 3, tags: ['made_up_tag'], geometry });
+  check('Unknown rating tags are refused', Boolean(rrTag));
+  const { data: bRatings } = await B.db.from('route_ratings').select('id').eq('user_id', A.id);
+  check("A user cannot read someone else's ratings table rows", bRatings?.length === 0);
+  const { data: anonRatings } = await B.db.rpc('route_ratings_in_bbox', { p_min_lat: 12.96, p_min_lng: 77.59, p_max_lat: 12.98, p_max_lng: 77.61 });
+  const mine = anonRatings?.find((r) => r.rating === 4 && r.tags?.includes('well_lit') && !r.is_sample);
+  check('Other users get the rating anonymously (no user, trip or comment)', mine && !('user_id' in mine) && !('trip_id' in mine) && !('comment' in mine), JSON.stringify(mine));
+  const { error: anonRpc } = await anon.rpc('route_ratings_in_bbox', { p_min_lat: 12.96, p_min_lng: 77.59, p_max_lat: 12.98, p_max_lng: 77.61 });
+  check('Logged-out visitors cannot call route_ratings_in_bbox', Boolean(anonRpc));
+
+  // Sample-data cleanup function is admin-only
+  const { error: delErr } = await B.db.rpc('delete_sample_data');
+  check('A normal user cannot delete sample data', Boolean(delErr));
+
+  // Storage
+  const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' });
+  const ownPath = `${A.id}/check-${stamp}.jpg`;
+  const { error: upOwn } = await A.db.storage.from('report-photos').upload(ownPath, jpeg, { contentType: 'image/jpeg' });
+  if (!upOwn) created.files.push(ownPath);
+  check('A user can upload a photo to their own folder', !upOwn, upOwn?.message);
+  const otherPath = `${B.id}/check-${stamp}.jpg`;
+  const { error: upOther } = await A.db.storage.from('report-photos').upload(otherPath, jpeg, { contentType: 'image/jpeg' });
+  if (!upOther) created.files.push(otherPath);
+  check("A user cannot upload into someone else's folder", Boolean(upOther));
+  const { error: upType } = await A.db.storage.from('report-photos').upload(`${A.id}/x-${stamp}.txt`, new Blob(['hi'], { type: 'text/plain' }), { contentType: 'text/plain' });
+  check('Non-image files are refused', Boolean(upType));
+}
+
+async function cleanup() {
+  if (created.files.length) await admin.storage.from('report-photos').remove(created.files);
+  if (created.reports.length) await admin.from('reports').delete().in('id', created.reports);
+  for (const id of created.users) await admin.auth.admin.deleteUser(id); // cascades profiles, trips, ratings, confirmations
+}
+
+try {
+  await run();
+} catch (err) {
+  failed++;
+  console.error('✗ Check aborted:', err.message);
+} finally {
+  await cleanup();
+  console.log(`\n${passed} passed, ${failed} failed. Temporary users and their data were deleted.`);
+  process.exit(failed ? 1 : 0);
+}

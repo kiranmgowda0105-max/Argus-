@@ -1,6 +1,10 @@
 import { useEffect } from 'react';
-import { MapContainer, TileLayer, Polyline, CircleMarker, Tooltip, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Polyline, CircleMarker, Tooltip, Popup, useMap } from 'react-leaflet';
+import { Link } from 'react-router-dom';
 import { BENGALURU_CENTER, toLatLng } from '../lib/geo.js';
+import { CATEGORY_COLORS, CATEGORY_LABELS } from '../lib/config.js';
+import { timeAgo } from '../lib/format.js';
+import HeatLayer from './HeatLayer.jsx';
 
 // Route colours. Green / amber / red are kept for safety score bands (Phase 2).
 export const ROUTE_COLORS = ['#2563eb', '#7c3aed', '#0891b2'];
@@ -18,9 +22,7 @@ function FitBounds({ routes, from, to }) {
   return null;
 }
 
-const REPORT_COLORS = { harassment: '#be123c', isolated: '#9333ea', lighting: '#ca8a04', cctv: '#475569' };
-
-export default function MapView({ routes = [], selectedId, onSelect, from, to, reports = [], stations = [] }) {
+export default function MapView({ routes = [], selectedId, onSelect, from, to, reports = [], stations = [], heatPoints = [] }) {
   // Draw the selected route last so it sits on top.
   const ordered = [...routes].sort((a, b) => (a.id === selectedId) - (b.id === selectedId));
   return (
@@ -34,9 +36,17 @@ export default function MapView({ routes = [], selectedId, onSelect, from, to, r
           <Tooltip>{s.name} (police station, OpenStreetMap)</Tooltip>
         </CircleMarker>
       ))}
+      <HeatLayer points={heatPoints} />
       {reports.map((r) => (
-        <CircleMarker key={r.id} center={[r.lat, r.lng]} radius={6} pathOptions={{ color: '#fff', weight: 2, fillColor: REPORT_COLORS[r.category] ?? '#be123c', fillOpacity: 0.95 }}>
-          <Tooltip>{r.is_sample ? 'Sample data: ' : ''}{r.category} report</Tooltip>
+        <CircleMarker key={r.id} center={[r.lat, r.lng]} radius={7} pathOptions={{ color: '#fff', weight: 2, fillColor: CATEGORY_COLORS[r.category] ?? '#be123c', fillOpacity: 0.95 }}>
+          <Popup>
+            <p className="m-0 font-semibold">{CATEGORY_LABELS[r.category]}</p>
+            <p className="m-0 text-xs text-slate-600">
+              {timeAgo(r.created_at)} · {r.confirm_count} confirmation{r.confirm_count === 1 ? '' : 's'}
+              {r.is_sample && ' · Sample data'}
+            </p>
+            <Link to={`/reports/${r.id}`} className="mt-1 inline-block font-semibold">View report →</Link>
+          </Popup>
         </CircleMarker>
       ))}
       {ordered.map((r) => {

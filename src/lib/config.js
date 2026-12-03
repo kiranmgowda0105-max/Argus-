@@ -24,6 +24,16 @@ export const CATEGORY_LABELS = {
   cctv: 'No working CCTV',
 };
 
+export const CATEGORY_HELP = {
+  harassment: 'Catcalling, following, groping or threats',
+  isolated: 'Empty stretch, no people or shops around',
+  lighting: 'Dark street or broken streetlights',
+  cctv: 'No cameras, or cameras not working',
+};
+
+// Map marker colours per category (not green/amber/red, which are kept for score bands).
+export const CATEGORY_COLORS = { harassment: '#be123c', isolated: '#9333ea', lighting: '#ca8a04', cctv: '#475569' };
+
 // A report loses half its weight every HALF_LIFE_DAYS: weight = 0.5 ^ (ageDays / HALF_LIFE_DAYS)
 export const HALF_LIFE_DAYS = 30;
 
