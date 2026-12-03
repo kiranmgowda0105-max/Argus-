@@ -1,7 +1,15 @@
 // Every scoring constant lives here (handbook section 7.1).
 // These are design assumptions tuned by testing, not values validated against crime data.
+//
+// score = clamp(BASE_SCORE + police + activity + mainRoad + lighting + ratings − riskPoints, 0, 100)
 
-// Base weight of a report, by category.
+// --- Starting point ------------------------------------------------------
+// A route with no reports and no known safety features starts here. The four environment
+// bonuses (max 10 each) can lift a route to 100; reports pull it down.
+export const BASE_SCORE = 60;
+
+// --- Community reports (risk) ---------------------------------------------
+// Base weight of a report, by category. Keep in sync with reports_before_insert() in 001_init.sql.
 export const SEVERITY = {
   harassment: 5,
   isolated: 3,
@@ -19,8 +27,7 @@ export const CATEGORY_LABELS = {
 // A report loses half its weight every HALF_LIFE_DAYS: weight = 0.5 ^ (ageDays / HALF_LIFE_DAYS)
 export const HALF_LIFE_DAYS = 30;
 
-// Time of day multiplier, based on the planned departure time (or now).
-// Hours are in the user's local time (Bengaluru).
+// Time of day multiplier, based on the planned departure time (or now), in local (Bengaluru) time.
 export const TIME_BANDS = {
   night: { label: 'Night', from: 21, to: 5, mult: 1.6 }, // 21:00–05:00
   evening: { label: 'Evening', from: 17, to: 21, mult: 1.3 }, // 17:00–21:00
@@ -38,13 +45,42 @@ export const REPORT_RADIUS_KM = 0.05; // 50 m
 export const RISK_SCALE_K = 10;
 export const MAX_RISK_POINTS = 100;
 
-// Police bonus: up to POLICE_MAX_BONUS × share of the route within POLICE_RADIUS_KM of a station.
-export const POLICE_MAX_BONUS = 15;
-export const POLICE_RADIUS_KM = 0.5; // 500 m
+// --- Environment bonuses from OpenStreetMap -------------------------------
+// Each bonus = max × share of the route's 100 m sample points that meet the condition.
+export const ENV = {
+  police: { max: 10, radiusKm: 0.5 }, // within 500 m of a police station
+  activity: { max: 10, radiusKm: 0.1 }, // within 100 m of a shop/eatery/station (at night: only open or 24 h ones)
+  mainRoad: { max: 10, radiusKm: 0.03 }, // within 30 m of a trunk/primary/secondary road
+  lighting: { max: 10, radiusKm: 0.03 }, // within 30 m of a lit road (by day: full bonus, daylight)
+};
+// Assumption: main roads count as lit unless OSM says lit=no (most Bengaluru main roads have street lights
+// but few are tagged). Other roads count as lit only when tagged lit=yes.
+export const MAIN_ROADS_COUNT_AS_LIT = true;
+
 export const SAMPLE_STEP_KM = 0.1; // sample a point every 100 m
 export const SHORT_ROUTE_KM = 0.3; // under 300 m: check only start and end points
 
-// Score bands (higher is safer).
+// --- Post-trip route ratings (collected in Phase 5) -----------------------
+// Each rating counts with weight = overlap share × freshness. The weighted average is pulled towards a
+// neutral 3 stars by RATING.prior "virtual ratings", so one review can't swing a score much.
+// adjustment = RATING.max × (average − 3) / 2   → between −10 and +10
+export const RATING = { max: 10, radiusKm: 0.025, prior: 1, neutral: 3 };
+
+export const RATING_TAGS = {
+  well_lit: 'Well lit',
+  poorly_lit: 'Poorly lit',
+  crowded: 'Busy / people around',
+  deserted: 'Deserted',
+  police_visible: 'Police visible',
+  felt_safe: 'Felt safe',
+  felt_unsafe: 'Felt unsafe',
+};
+
+// --- OpenStreetMap cache ---------------------------------------------------
+export const OSM_TILE_DEG = 0.05; // tiles of about 5.5 km
+export const OSM_CACHE_DAYS = 7; // refresh weekly
+
+// --- Display ----------------------------------------------------------------
 export const BANDS = [
   { id: 'green', min: 70, label: 'Safer', bg: 'bg-green-600', text: 'text-green-700', soft: 'bg-green-50' },
   { id: 'amber', min: 40, label: 'Caution', bg: 'bg-amber-500', text: 'text-amber-700', soft: 'bg-amber-50' },

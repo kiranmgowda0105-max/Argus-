@@ -49,12 +49,16 @@ tests/          scoring.test.js
 | Confirmation boost | `1 + 0.1 × min(confirmCount, 5)` (max +50%) |
 | Report distance | ≤ 50 m (0.05 km) from route line |
 | Risk scale k | 10 → `riskPoints = min(100, k × totalRisk / lengthKm)` |
-| Police bonus | `15 × coverage`, coverage = share of 100 m samples within 500 m of a station |
-| Score | `clamp(100 − riskPoints + policeBonus, 0, 100)` |
+| Base score | 60 |
+| Environment bonuses (OSM) | each `10 × share of 100 m samples`: police ≤ 500 m · activity ≤ 100 m (night: only open/24 h places, via `opening_hours`) · main road (trunk/primary/secondary) ≤ 30 m · lit road ≤ 30 m (day = full 10; main roads count as lit unless `lit=no`) |
+| Route ratings | overlap (≤ 25 m) × freshness weighted, shrunk to 3★ with prior 1; `adj = 10 × (avg − 3) / 2` (±10) |
+| Score | `clamp(60 + police + activity + mainRoad + lighting + ratingAdj − riskPoints, 0, 100)` |
 | Bands | green 70–100, amber 40–69, red < 40 |
 | Slider | `blended = (1−s)·timeScore + s·safetyScore`, `timeScore = 100 × fastestDuration / routeDuration` |
 
-Only **approved** reports count. Edge cases: one ORS route → retry with detour via-point, else "no alternative route found"; no reports → "Not enough community data here"; route < 300 m → check start/end only.
+Only **approved** reports count. Edge cases: one ORS route → retry with detour via-point, else "no alternative route found"; no reports → "Not enough community data here"; route < 300 m → check start/end only; OSM not loaded → score without env bonuses (daylight still applies) + notice.
+
+OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (types police/hospital/clinic/ngo/activity/road), weekly refresh. Overpass is unreliable: 3 servers, client backoff 5 s/15 s/45 s/2 min, `npm run osm:prefetch` to warm.
 
 ## Env vars (names only)
 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_TELEGRAM_BOT_USERNAME`, `SUPABASE_URL`, `APP_BASE_URL` (not secret) · `SUPABASE_SERVICE_ROLE_KEY`, `ORS_API_KEY`, `TELEGRAM_BOT_TOKEN`, `CRON_SECRET` (secret, api only).
@@ -62,11 +66,15 @@ Only **approved** reports count. Edge cases: one ORS route → retry with detour
 ## Commands
 - `npm run dev` — app at http://localhost:5173. A small plugin in `vite.config.js` also runs the `api/*.js` handlers locally (reads server vars from `.env`), so no Vercel CLI is needed in dev. Files under `api/_lib/` are never exposed as routes.
 - `npm run build` — production build to `dist/`.
-- `npm test` — Vitest scoring tests (`tests/scoring.test.js`).
-- `node scripts/scoreDemo.js <routes.json>` — dev helper: scores saved ORS routes day vs night.
+- `npm test` — Vitest (`tests/scoring.test.js`, `tests/openingHours.test.js`).
+- `npm run seed` / `npm run seed:clear` — insert (after clearing) / delete all sample data (service role, reads `.env`). SQL alternative: `select public.delete_sample_data();`
+- `npm run osm:prefetch` — warm `osm_cache` for the demo area with retry/backoff.
+- `node scripts/scoreDemo.js <routes.json>` — dev helper: scores saved ORS routes day vs night with the sample data.
+- Supabase keys in `.env` are the new format (`sb_publishable_…` browser, `sb_secret_…` server); supabase-js accepts them under the existing variable names.
 - ORS base URL is now `https://api.heigit.org/openrouteservice/v2/...` (old `api.openrouteservice.org` returns 410 since 2026-11-24; same key works).
 - Extra optional env var `VITE_NOMINATIM_EMAIL` (contact email for the Nominatim usage policy).
 
 ## Progress
 - Phase 1 (setup, map, search, routes): done, pushed.
-- Phase 2 (scoring engine, Why panel, slider, departure time): built. Uses TEMPORARY `src/data/sampleReports.js` and `src/data/policeStations.json` (empty: Overpass was down) — replace with Supabase + `osm_cache` in Phase 3.
+- Phase 2 (scoring engine, Why panel, slider, departure time): done, pushed.
+- Phase 3 (Supabase schema + RLS, auth, seed/clear sample data, OSM environment bonuses, route_ratings): built. Kiran must run `001_init.sql`, then `npm run seed`, `npm run osm:prefetch`, and set his role to admin. Route-rating form is a Phase 5 task.

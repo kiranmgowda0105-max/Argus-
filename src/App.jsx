@@ -1,6 +1,10 @@
-import { Routes, Route, Link } from 'react-router-dom';
+import { Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
 import Home from './pages/Home.jsx';
+import Login from './pages/Login.jsx';
+import Register from './pages/Register.jsx';
+import { AuthProvider, useAuth } from './hooks/useAuth.jsx';
+import { supabaseConfigured } from './lib/supabase.js';
 
 function NotFound() {
   return (
@@ -11,16 +15,41 @@ function NotFound() {
   );
 }
 
-export default function App() {
+// Pages that need a logged-in user. Others are sent to /login and brought back afterwards.
+function Protected({ children }) {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+  if (loading) return <p className="p-6 text-slate-500">Loading…</p>;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  return children;
+}
+
+function ConfigMissing() {
   return (
-    <div className="flex h-full flex-col">
-      <Navbar />
-      <main className="min-h-0 flex-1">
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </main>
+    <div className="mx-auto max-w-md p-6">
+      <h1 className="mb-2 text-xl font-bold">Setup needed</h1>
+      <p className="text-slate-700">
+        <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> are missing. Add them to <code>.env</code> and restart <code>npm run dev</code>.
+      </p>
     </div>
+  );
+}
+
+export default function App() {
+  if (!supabaseConfigured) return <ConfigMissing />;
+  return (
+    <AuthProvider>
+      <div className="flex h-full flex-col">
+        <Navbar />
+        <main className="min-h-0 flex-1">
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/" element={<Protected><Home /></Protected>} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </main>
+      </div>
+    </AuthProvider>
   );
 }

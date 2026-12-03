@@ -3,6 +3,7 @@
 // Returns: { routes: [{ id, distanceKm, durationMin, coordinates: [[lng, lat]...], detour }], note }
 
 import { haversineKm } from '../src/lib/geo.js';
+import { requireUser } from './_lib/auth.js';
 
 // api.openrouteservice.org was shut down in Nov 2026; ORS now lives under api.heigit.org (same API, same key).
 const ORS_URL = 'https://api.heigit.org/openrouteservice/v2/directions';
@@ -56,6 +57,7 @@ function detourPoints(s, e) {
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST' });
+  if (!(await requireUser(req, res))) return;
   const key = process.env.ORS_API_KEY;
   if (!key) return res.status(500).json({ error: 'ORS_API_KEY is not set on the server. Add it to .env.' });
 

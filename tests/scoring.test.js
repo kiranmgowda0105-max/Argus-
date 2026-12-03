@@ -1,12 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import {
   scoreRoute,
+  prepareContext,
   freshness,
   confirmationBoost,
   timeBand,
   bandFor,
   recommend,
+  placeCountsAt,
 } from '../src/lib/scoring.js';
+import { BASE_SCORE } from '../src/lib/config.js';
 
 // Test geometry: a straight east–west road along latitude 12.97 (Bengaluru).
 const LAT = 12.97;
@@ -14,17 +17,19 @@ const LNG0 = 77.6;
 const KM_PER_DEG_LNG = 111.195 * Math.cos((LAT * Math.PI) / 180);
 const KM_PER_DEG_LAT = 111.195;
 
-// Route of roughly `km` length, with a point every ~100 m.
 function straightRoute(km, durationMin = 10) {
   const steps = Math.max(1, Math.round(km * 10));
   const coordinates = Array.from({ length: steps + 1 }, (_, i) => [LNG0 + (km * i) / steps / KM_PER_DEG_LNG, LAT]);
   return { coordinates, durationMin };
 }
-// A point `alongKm` along the route and `offsetKm` north of it.
+// A point `alongKm` along the test road and `offsetKm` north of it.
 const at = (alongKm, offsetKm = 0) => ({ lng: LNG0 + alongKm / KM_PER_DEG_LNG, lat: LAT + offsetKm / KM_PER_DEG_LAT });
+// A road line from a to b km along the test road (offset north by offsetKm).
+const road = (a, b, extra = {}, offsetKm = 0) => ({ c: [[at(a, offsetKm).lng, at(a, offsetKm).lat], [at(b, offsetKm).lng, at(b, offsetKm).lat]], ...extra });
 
-const NOW = new Date(2026, 10, 29, 12, 0); // 29 Nov 2026, noon
+const NOW = new Date(2026, 10, 29, 12, 0); // Sunday 29 Nov 2026, noon
 const DAY = new Date(2026, 10, 29, 12, 0);
+const EVENING = new Date(2026, 10, 29, 19, 0);
 const NIGHT = new Date(2026, 10, 29, 23, 0);
 const daysAgo = (d) => new Date(NOW.getTime() - d * 86400000).toISOString();
 
@@ -38,21 +43,29 @@ const report = (pos, extra = {}) => ({
   status: 'approved',
   ...extra,
 });
+const rating = (geometryKm, stars, extra = {}) => ({
+  id: `rt${nextId++}`,
+  rating: stars,
+  tags: [],
+  geometry: road(...geometryKm).c,
+  created_at: daysAgo(0),
+  ...extra,
+});
+
+const score = (route, data, when = DAY) => scoreRoute(route, prepareContext(data), { when, now: NOW });
 
 describe('report distance (50 m rule)', () => {
   const route = straightRoute(2);
   it('counts a report on the route', () => {
-    const r = scoreRoute(route, [report(at(1, 0))], [], { when: DAY, now: NOW });
-    expect(r.reportCount).toBe(1);
+    expect(score(route, { reports: [report(at(1, 0))] }).reportCount).toBe(1);
   });
   it('counts a report 40 m away', () => {
-    const r = scoreRoute(route, [report(at(1, 0.04))], [], { when: DAY, now: NOW });
-    expect(r.reportCount).toBe(1);
+    expect(score(route, { reports: [report(at(1, 0.04))] }).reportCount).toBe(1);
   });
   it('ignores a report 60 m away', () => {
-    const r = scoreRoute(route, [report(at(1, 0.06))], [], { when: DAY, now: NOW });
+    const r = score(route, { reports: [report(at(1, 0.06))] });
     expect(r.reportCount).toBe(0);
-    expect(r.score).toBe(100);
+    expect(r.riskPoints).toBe(0);
   });
 });
 
@@ -64,8 +77,8 @@ describe('freshness decay', () => {
   });
   it('an older report removes fewer points', () => {
     const route = straightRoute(2);
-    const fresh = scoreRoute(route, [report(at(1), { created_at: daysAgo(0) })], [], { when: DAY, now: NOW });
-    const old = scoreRoute(route, [report(at(1), { created_at: daysAgo(60) })], [], { when: DAY, now: NOW });
+    const fresh = score(route, { reports: [report(at(1), { created_at: daysAgo(0) })] });
+    const old = score(route, { reports: [report(at(1), { created_at: daysAgo(60) })] });
     expect(old.riskPoints).toBeCloseTo(fresh.riskPoints * 0.25, 6);
   });
 });
@@ -74,8 +87,8 @@ describe('time of day', () => {
   it('night gives higher risk than day for the same report', () => {
     const route = straightRoute(2);
     const reports = [report(at(1))];
-    const day = scoreRoute(route, reports, [], { when: DAY, now: NOW });
-    const night = scoreRoute(route, reports, [], { when: NIGHT, now: NOW });
+    const day = score(route, { reports }, DAY);
+    const night = score(route, { reports }, NIGHT);
     expect(night.riskPoints).toBeCloseTo(day.riskPoints * 1.6, 6);
     expect(night.score).toBeLessThan(day.score);
   });
@@ -91,25 +104,35 @@ describe('time of day', () => {
   });
 });
 
-describe('score range', () => {
+describe('score range and baseline', () => {
   it('is never below 0', () => {
     const route = straightRoute(1);
     const reports = Array.from({ length: 30 }, (_, i) => report(at(i / 30), { confirm_count: 5 }));
-    const r = scoreRoute(route, reports, [], { when: NIGHT, now: NOW });
+    const r = score(route, { reports }, NIGHT);
     expect(r.riskPoints).toBe(100);
     expect(r.score).toBe(0);
   });
-  it('is never above 100, even with full police coverage', () => {
+  it('never goes above 100 and reaches 100 with every bonus', () => {
     const route = straightRoute(0.8);
-    const r = scoreRoute(route, [], [{ name: 'PS', ...at(0.4) }], { when: DAY, now: NOW });
-    expect(r.policeBonus).toBe(15);
+    const r = score(route, {
+      police: [{ name: 'PS', ...at(0.4) }],
+      activity: Array.from({ length: 9 }, (_, i) => ({ ...at(i / 10), oh: '24/7' })),
+      roads: [road(-0.1, 0.9, { main: true })],
+      ratings: [rating([-0.1, 0.9], 5)],
+      envLoaded: true,
+    }, NIGHT);
+    expect(r.bonus).toMatchObject({ police: 10, activity: 10, mainRoad: 10, lighting: 10 });
     expect(r.score).toBe(100);
   });
-  it('a route with no reports and no police coverage scores 100', () => {
-    const r = scoreRoute(straightRoute(3), [], [], { when: NIGHT, now: NOW });
-    expect(r.score).toBe(100);
+  it('a route with no reports and no environment data scores the base at night', () => {
+    const r = score(straightRoute(3), {}, NIGHT);
+    expect(r.score).toBe(BASE_SCORE);
     expect(r.noCommunityData).toBe(true);
-    expect(r.coverage).toBe(0);
+  });
+  it('by day the lighting bonus is full (daylight)', () => {
+    const r = score(straightRoute(3), {}, DAY);
+    expect(r.coverage.lighting).toBe(1);
+    expect(r.score).toBe(BASE_SCORE + 10);
   });
 });
 
@@ -126,9 +149,7 @@ describe('moderation', () => {
   it('ignores pending and rejected reports', () => {
     const route = straightRoute(2);
     const reports = [report(at(0.5), { status: 'pending' }), report(at(1), { status: 'rejected' })];
-    const r = scoreRoute(route, reports, [], { when: DAY, now: NOW });
-    expect(r.reportCount).toBe(0);
-    expect(r.score).toBe(100);
+    expect(score(route, { reports }).reportCount).toBe(0);
   });
 });
 
@@ -140,37 +161,120 @@ describe('worked example (handbook 7.4, route A risk)', () => {
       report(at(2), { category: 'harassment', created_at: daysAgo(5), confirm_count: 3 }),
       report(at(3), { category: 'lighting', created_at: daysAgo(20), confirm_count: 1 }),
     ];
-    const r = scoreRoute(route, reports, [], { when: NIGHT, now: NOW });
+    const r = score(route, { reports }, NIGHT);
     expect(r.lengthKm).toBeCloseTo(4.2, 2);
     expect(r.riskPoints).toBeCloseTo(40.9, 0);
   });
 });
 
+describe('police bonus (max +10)', () => {
+  it('covers about a quarter of a 2 km route from a station at the start', () => {
+    const r = score(straightRoute(2), { police: [{ name: 'PS', ...at(0) }] });
+    expect(r.coverage.police).toBeGreaterThan(0.2);
+    expect(r.coverage.police).toBeLessThan(0.35);
+    expect(r.bonus.police).toBeCloseTo(10 * r.coverage.police, 10);
+  });
+  it('checks only start and end points on a route under 300 m', () => {
+    const r = score(straightRoute(0.2), { police: [{ name: 'PS', ...at(-0.45) }] });
+    expect(r.coverage.police).toBe(0.5); // start within 500 m, end (650 m away) is not
+  });
+});
+
+describe('main road and lighting', () => {
+  const route = straightRoute(2);
+  it('counts the share of the route on a main road', () => {
+    const r = score(route, { roads: [road(0, 1, { main: true })] }, NIGHT);
+    expect(r.coverage.mainRoad).toBeGreaterThan(0.45);
+    expect(r.coverage.mainRoad).toBeLessThan(0.6);
+  });
+  it('ignores a main road 60 m away', () => {
+    const r = score(route, { roads: [road(0, 2, { main: true }, 0.06)] }, NIGHT);
+    expect(r.coverage.mainRoad).toBe(0);
+  });
+  it('treats main roads as lit at night unless tagged lit=no', () => {
+    const lit = score(route, { roads: [road(0, 2, { main: true })] }, NIGHT);
+    const dark = score(route, { roads: [road(0, 2, { main: true, lit: 'no' })] }, NIGHT);
+    expect(lit.coverage.lighting).toBe(1);
+    expect(dark.coverage.lighting).toBe(0);
+  });
+  it('counts a side road as lit only when tagged lit=yes', () => {
+    const untagged = score(route, { roads: [road(0, 2, { main: false })] }, NIGHT);
+    const tagged = score(route, { roads: [road(0, 2, { main: false, lit: 'yes' })] }, NIGHT);
+    expect(untagged.coverage.lighting).toBe(0);
+    expect(tagged.coverage.lighting).toBe(1);
+  });
+});
+
+describe('activity (open places)', () => {
+  const route = straightRoute(1);
+  const places = (oh) => Array.from({ length: 11 }, (_, i) => ({ ...at(i / 10), ...(oh ? { oh } : {}) }));
+  it('counts places with unknown hours by day and evening, but not at night', () => {
+    expect(score(route, { activity: places() }, DAY).coverage.activity).toBe(1);
+    expect(score(route, { activity: places() }, EVENING).coverage.activity).toBe(1);
+    expect(score(route, { activity: places() }, NIGHT).coverage.activity).toBe(0);
+  });
+  it('counts 24/7 places at night', () => {
+    expect(score(route, { activity: places('24/7') }, NIGHT).coverage.activity).toBe(1);
+  });
+  it('drops places that are closed at the departure time', () => {
+    expect(score(route, { activity: places('Mo-Su 09:00-18:00') }, EVENING).coverage.activity).toBe(0);
+    expect(score(route, { activity: places('Mo-Su 09:00-18:00') }, DAY).coverage.activity).toBe(1);
+    expect(score(route, { activity: places('Mo-Su 18:00-02:00') }, NIGHT).coverage.activity).toBe(1);
+  });
+  it('placeCountsAt follows the night rule', () => {
+    expect(placeCountsAt({ oh: 'Mo-Su 10:00-22:00' }, NIGHT)).toBe(false);
+    expect(placeCountsAt({}, NIGHT)).toBe(false);
+    expect(placeCountsAt({}, DAY)).toBe(true);
+  });
+});
+
+describe('route ratings', () => {
+  const route = straightRoute(2);
+  it('no ratings → no adjustment', () => {
+    expect(score(route, {}).ratingAdj).toBe(0);
+  });
+  it('a good rating on the same roads gives a bonus, a bad one a penalty', () => {
+    const good = score(route, { ratings: [rating([0, 2], 5)] });
+    const bad = score(route, { ratings: [rating([0, 2], 1)] });
+    expect(good.ratingAdj).toBeCloseTo(5, 6); // (5 + 3) / 2 = 4 stars → 10 × (4 − 3) / 2
+    expect(bad.ratingAdj).toBeCloseTo(-5, 6);
+  });
+  it('a rating on roads the route does not use has no effect', () => {
+    const r = score(route, { ratings: [rating([0, 2], 1, {}, 0)].map((x) => ({ ...x, geometry: road(0, 2, {}, 0.2).c })) });
+    expect(r.ratingAdj).toBe(0);
+  });
+  it('partial overlap and age reduce the effect', () => {
+    const full = score(route, { ratings: [rating([0, 2], 5)] }).ratingAdj;
+    const half = score(route, { ratings: [rating([0, 1], 5)] }).ratingAdj;
+    const old = score(route, { ratings: [rating([0, 2], 5, { created_at: daysAgo(60) })] }).ratingAdj;
+    expect(half).toBeGreaterThan(0);
+    expect(half).toBeLessThan(full);
+    expect(old).toBeLessThan(full);
+  });
+  it('many good ratings approach the +10 cap', () => {
+    const many = Array.from({ length: 40 }, () => rating([0, 2], 5));
+    const r = score(route, { ratings: many });
+    expect(r.ratingAdj).toBeGreaterThan(9.5);
+    expect(r.ratingAdj).toBeLessThanOrEqual(10);
+  });
+});
+
 describe('explanation factors', () => {
-  it('report points add up to the risk points, and the police line equals the bonus', () => {
+  it('report points add up to the risk points; each bonus has a line', () => {
     const route = straightRoute(2);
     const reports = [report(at(0.5)), report(at(1.5), { category: 'cctv' })];
-    const r = scoreRoute(route, reports, [{ name: 'PS', ...at(0) }], { when: NIGHT, now: NOW });
+    const r = score(route, { reports, police: [{ name: 'PS', ...at(0) }] }, NIGHT);
     const reportPoints = r.factors.filter((f) => f.type === 'report').reduce((s, f) => s + f.points, 0);
     expect(-reportPoints).toBeCloseTo(r.riskPoints, 6);
-    expect(r.factors.at(-1)).toMatchObject({ type: 'police', points: r.policeBonus });
-    expect(r.coverage).toBeGreaterThan(0.2);
-    expect(r.coverage).toBeLessThan(0.35);
+    expect(r.factors.find((f) => f.type === 'police').points).toBeCloseTo(r.bonus.police, 10);
+    for (const t of ['activity', 'mainRoad', 'lighting']) expect(r.factors.some((f) => f.type === t)).toBe(true);
   });
   it('scales factor points down when risk points are capped at 100', () => {
     const route = straightRoute(1);
     const reports = Array.from({ length: 30 }, (_, i) => report(at(i / 30)));
-    const r = scoreRoute(route, reports, [], { when: NIGHT, now: NOW });
+    const r = score(route, { reports }, NIGHT);
     const sum = r.factors.filter((f) => f.type === 'report').reduce((s, f) => s + f.points, 0);
     expect(sum).toBeCloseTo(-100, 6);
-  });
-});
-
-describe('short routes (< 300 m)', () => {
-  it('checks police coverage only at the start and end points', () => {
-    const route = straightRoute(0.2);
-    const r = scoreRoute(route, [], [{ name: 'PS', ...at(-0.45) }], { when: DAY, now: NOW });
-    expect(r.coverage).toBe(0.5); // start is within 500 m, end (650 m away) is not
   });
 });
 
@@ -200,6 +304,6 @@ describe('fastest ↔ safest slider', () => {
     const r = recommend(routes, 0.5);
     expect(r.fastestId).toBe('A');
     expect(r.safestId).toBe('B');
-    expect(r.recommendedId).toBe('B'); // 0.5×85.7 + 0.5×98.5 beats 0.5×100 + 0.5×61
+    expect(r.recommendedId).toBe('B');
   });
 });

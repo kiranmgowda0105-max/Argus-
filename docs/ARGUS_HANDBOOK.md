@@ -36,13 +36,14 @@ When you read this file for the first time:
 Navigation apps such as Google Maps optimise for **time and distance**. ARGUS scores 2–3 alternative routes for **safety**, using:
 - crowdsourced reports
 - time of day
-- nearby police stations
+- the street environment from OpenStreetMap: nearby police stations, open shops and places (at night only those open or 24 h), main roads and street lighting
+- post-trip ratings from other users on the same roads
 
 It shows the **fastest and safest routes side by side** and explains why one is safer. It also supports the user during the trip and alerts trusted contacts if she doesn't confirm she arrived.
 
 Around the route planner, the platform adds a **safe places map**, a **legal rights guide with helplines**, and a **directory of nearby support services**. All of them share the same map, login and database.
 
-**One-line summary:** ARGUS scores each route using reports, time of day and police presence, explains the score, recommends the safest route, and alerts trusted contacts if the user does not arrive.
+**One-line summary:** ARGUS scores each route using reports, time of day, the street environment (police, open places, main roads, lighting) and other users' trip ratings, explains the score, recommends the safest route, and alerts trusted contacts if the user does not arrive.
 
 ### Core user journey
 1. The user logs in and enters a source and destination, plus an optional departure time.
@@ -103,9 +104,9 @@ Around the route planner, the platform adds a **safe places map**, a **legal rig
 | Frontend | **React + Vite**, **Tailwind CSS**, **react-router** | Mobile-first |
 | Maps | **Leaflet** + **react-leaflet**, OpenStreetMap tiles, **Leaflet.heat** | Free, no billing |
 | Geocoding | **Nominatim** (OSM) | About 1 request per second max; search **on submit only**; send an identifying header or email param; cache results in memory |
-| Routing | **OpenRouteService (ORS)** Directions API, profile `foot-walking` or `driving-car`, `alternative_routes` | Called **through `/api/routes`** so the key stays secret. ORS alternative routes have distance limits, so check the docs. |
-| Spatial maths | **Turf.js** | pointToLineDistance, length, along (sampling) |
-| Police and services data | **Overpass API** (OSM) | Query once per area and cache in the `osm_cache` table; refresh weekly |
+| Routing | **OpenRouteService (ORS)** Directions API, profile `foot-walking` or `driving-car`, `alternative_routes` | Called **through `/api/routes`** so the key stays secret. Base URL is now `https://api.heigit.org/openrouteservice/v2/` (the old `api.openrouteservice.org` was shut down on 24 Nov 2026; same key). Alternatives only work up to ~100 km. |
+| Spatial maths | **Turf.js** + a small grid index (`src/lib/spatial.js`) | Turf for route length and report distance; the grid index for fast checks against thousands of OSM places and road segments |
+| Police, services and street environment | **Overpass API** (OSM) | Fetched per 0.05° map tile (~5.5 km) through **`/api/osm`** and cached in `osm_cache`; refreshed weekly. Overpass is often overloaded: the API tries 3 public servers, the app retries missing tiles with backoff (5 s, 15 s, 45 s, 2 min) without blocking route search, and `npm run osm:prefetch` warms the cache for the demo area. |
 | Auth | **Supabase Auth** (email + password) | |
 | Database | **Supabase Postgres** with **Row Level Security** | |
 | Photo storage | **Supabase Storage** bucket `report-photos` | Compress images client-side to ≤ 1 MB |
@@ -150,7 +151,7 @@ Around the route planner, the platform adds a **safe places map**, a **legal rig
 **Request flow for one route search:**
 1. The user types the source and destination, and Nominatim returns coordinates.
 2. The app calls `/api/routes`, which calls ORS and returns 2–3 alternative routes.
-3. The app loads approved reports and cached police stations for the area from Supabase.
+3. The app loads approved reports and anonymous route ratings for the area from Supabase, and OpenStreetMap data (police, open places, main roads, lighting) for the map tiles around the routes from `/api/osm` (cached). OSM data may arrive later; scores update when it does.
 4. The scoring engine scores each route in the browser and builds the explanation list.
 5. The map shows the routes, score cards, heatmap and "Why this route?" panel.
 
@@ -168,11 +169,16 @@ Use one SQL migration file: `supabase/migrations/001_init.sql`. Use `uuid` prima
 | `contacts` | id, user_id, name, phone (optional), telegram_chat_id, link_code (unique), linked_at, created_at | link_code is used once to connect Telegram |
 | `reports` | id, lat, lng, category (`harassment` \| `isolated` \| `lighting` \| `cctv`), severity (number), comment, photo_url, created_by, created_at, status (`pending` \| `approved` \| `rejected`), confirm_count (default 0), is_sample (bool) | Only **approved** reports are used for scoring |
 | `report_confirmations` | report_id, user_id, created_at; **primary key (report_id, user_id)** | Users can't confirm their own report or confirm twice; a trigger updates confirm_count |
-| `places` | id, name, type (`pg` \| `hostel` \| `cafe` \| `busstop` \| `atm` \| `other`), lat, lng, avg_safety, rating_count, created_by, status, created_at | Admin approves new places |
+| `places` | id, name, type (`pg` \| `hostel` \| `cafe` \| `busstop` \| `atm` \| `other`), lat, lng, avg_safety, rating_count, created_by, status, is_sample (bool), created_at | Admin approves new places |
 | `place_ratings` | id, place_id, user_id, score (1–5), tags (text[]), comment, created_at; **unique (place_id, user_id)** | A trigger updates avg_safety and rating_count |
-| `osm_cache` | area_key, type (`police` \| `hospital` \| `clinic` \| `ngo`), items (jsonb `[{name, lat, lng}]`), fetched_at; **primary key (area_key, type)** | Cache of Overpass results |
+| `osm_cache` | area_key (map tile `latIndex:lngIndex`), type (`police` \| `hospital` \| `clinic` \| `ngo` \| `activity` \| `road`), items (jsonb), fetched_at; **primary key (area_key, type)** | Cache of Overpass results. police/hospital/clinic/ngo: `[{id, name, lat, lng}]`; activity: `[{id, lat, lng, oh?}]` (oh = opening_hours); road: `[{id, main, lit?, c: [[lng, lat]…]}]` (main roads + roads tagged lit=yes). Written only by the service role. |
 | `trips` | id, user_id, source_name, dest_name, route_geometry (jsonb, simplified), started_at, eta, status (`active` \| `reached` \| `alerted` \| `cancelled`), last_lat, last_lng, last_ts, share_token (long random, unique), alert_sent (bool, default false) | Delete after 7 days |
+| `route_ratings` | id, user_id, trip_id (nullable, one rating per trip), rating (1–5), tags (text[]: `well_lit`, `poorly_lit`, `crowded`, `deserted`, `police_visible`, `felt_safe`, `felt_unsafe`), comment (private), geometry (jsonb `[[lng, lat]…]`), min/max lat/lng (computed by trigger), is_sample, created_at | Post-trip route reviews (form in Phase 5). The app trims ~300 m off each end of the geometry so home/destination are never stored. Other users only see anonymous rows (no user, trip or comment) through `route_ratings_in_bbox()`. |
 | `score_logs` | id, route_id, factors (jsonb), score, created_at | Optional; for validation |
+
+**Database functions:** `is_admin()`; `route_ratings_in_bbox(min_lat, min_lng, max_lat, max_lng)` (anonymous ratings for scoring); `delete_sample_data()` (deletes every `is_sample` report, route rating and place; admin or SQL editor only). Triggers fill in trusted values for rows inserted by app users (owner, severity from category, `status = pending`, `is_sample = false`), so the browser can never approve its own report or inflate severity.
+
+**Sample data:** `npm run seed` inserts 40 approved sample reports and 6 sample route ratings placed on real streets used by six demo routes (`scripts/sampleData.js`). Remove all of it with `npm run seed:clear` or `select public.delete_sample_data();`.
 
 **Storage:** bucket `report-photos`. Any logged-in user can upload; photos are public to read only once the report is approved (or simply public, with admin moderation).
 
@@ -180,7 +186,8 @@ Use one SQL migration file: `supabase/migrations/001_init.sql`. Use `uuid` prima
 - Logged-in users can **insert** reports, confirmations, places and ratings for themselves.
 - Users can **read** only `approved` reports and places, plus their own pending ones.
 - Only **admins** (`profiles.role = 'admin'`) can change `status` or read all pending items.
-- Users can read and write only **their own** trips and contacts.
+- Users can read and write only **their own** trips, contacts and route ratings.
+- Column-level grants stop users from changing fields such as `role`, `status`, `confirm_count` or `telegram_chat_id`.
 - The public tracking page **never** reads `trips` directly. It goes through `/api/trip/track?token=…`, which uses the service role key.
 
 **Static content (no database):**
@@ -203,10 +210,17 @@ A **weighted spatial risk model, not machine learning**. Every number can be exp
 | Confirmation boost | `1 + 0.1 × min(confirmCount, 5)` | At most +50% |
 | Report distance | 50 m from the route line | Counts only if within this distance |
 | Risk scale `k` | 10 | Risk per km → points out of 100 |
-| Police bonus | up to +15 | `15 × share of route within 500 m of a police station` |
-| Sampling step | 100 m | For police coverage |
-| Final score | `clamp(100 − riskPoints + policeBonus, 0, 100)` | Higher is safer |
+| Base score | 60 | Where a route with no reports and no known safety features starts |
+| Police bonus | up to +10 | `10 × share of route within 500 m of a police station` |
+| Activity bonus | up to +10 | `10 × share of route within 100 m of a shop, eatery, ATM, fuel pump, hospital or station`. **At night only places known to be open at the departure time (or 24/7) count**; by day/evening, places not known to be closed count. Uses the OSM `opening_hours` tag (`src/lib/openingHours.js`). |
+| Main-road bonus | up to +10 | `10 × share of route within 30 m of a trunk, primary or secondary road` |
+| Lighting bonus | up to +10 | By day: full +10 (daylight). Evening/night: `10 × share of route within 30 m of a lit road`. A road counts as lit if tagged `lit=yes`, or if it is a main road not tagged `lit=no` (assumption: few Bengaluru roads are tagged, but main roads have street lights). |
+| Route-rating adjustment | −10 to +10 | From post-trip ratings on overlapping roads (within 25 m). Each rating's weight = overlap share × freshness. Average pulled towards 3★ by 1 "virtual" neutral rating. `adj = 10 × (avg − 3) / 2`. |
+| Sampling step | 100 m | For all environment and rating coverage |
+| Final score | `clamp(60 + police + activity + mainRoad + lighting + ratingAdj − riskPoints, 0, 100)` | Higher is safer |
 | Score bands | green 70–100, amber 40–69, red < 40 | |
+
+**Why a base of 60 and not 100?** With the original formula (`100 − risk + bonus`, capped at 100), every route without reports already scores 100, so bonuses only show when there are reports, and a dark, empty side street with no reports looks as safe as a busy lit main road. Starting at 60 and adding up to +40 for the environment means a route with no data is "Caution" (amber) at night, and the score reflects what is actually known about the street. `BASE_SCORE` is one constant in `config.js`.
 
 ### 7.2 Algorithm
 1. Build a Turf `lineString` from the route's `[lng, lat]` points.
@@ -214,31 +228,33 @@ A **weighted spatial risk model, not machine learning**. Every number can be exp
 3. For each **approved** report: `d = pointToLineDistance` (km). Include it if `d ≤ 0.05`.
 4. `reportRisk = severity × freshness × timeMult × confirmationBoost`. Save `{id, category, ageDays, confirmCount, risk}` for the explanation.
 5. `riskPoints = min(100, k × totalRisk / lengthKm)`.
-6. Sample a point every 100 m. `coverage` = share of samples within 0.5 km of any police station. `policeBonus = 15 × coverage`.
-7. `score = clamp(100 − riskPoints + policeBonus, 0, 100)`.
-8. Return `{ score, lengthKm, durationMin, riskPoints, policeBonus, coverage, factors[] }`.
+6. Sample a point every 100 m (routes under 300 m: only start and end). For each sample check: police station within 500 m; a counted place within 100 m (night: open/24 h only); main road within 30 m; lit road within 30 m. Each bonus = `10 × share of samples` (lighting = 10 by day).
+7. Ratings: for each route rating, overlap = share of samples within 25 m of its line; weight = overlap × freshness; `avg = (Σ w·stars + 3) / (Σ w + 1)`; `ratingAdj = 10 × (avg − 3) / 2`.
+8. `score = clamp(60 + bonuses + ratingAdj − riskPoints, 0, 100)`.
+9. Return `{ score, lengthKm, durationMin, riskPoints, bonus{police, activity, mainRoad, lighting}, coverage{…}, ratingAdj, factors[] }`.
 
 ### 7.3 Pseudocode
 ```
-function scoreRoute(route, reports, stations, when):
+function scoreRoute(route, ctx, when):            // ctx = reports, OSM data, ratings (indexed once)
     line     = turf.lineString(route.coordinates)
     lengthKm = turf.length(line)
-    factors  = []; total = 0
-    for r in reports where r.status == "approved":
-        d = turf.pointToLineDistance(point(r.lng, r.lat), line)   // km
-        if d <= 0.05:
-            risk = r.severity * 0.5 ** (ageDays(r) / 30)
-                   * timeMult(when) * (1 + 0.1 * min(r.confirm_count, 5))
-            total += risk
-            factors.push({ id: r.id, category: r.category, risk })
+    total = 0
+    for r in ctx.reports (approved only):
+        if turf.pointToLineDistance(point(r.lng, r.lat), line) <= 0.05:
+            total += r.severity * 0.5 ** (ageDays(r) / 30)
+                     * timeMult(when) * (1 + 0.1 * min(r.confirm_count, 5))
     riskPoints = min(100, K * total / lengthKm)
-    coverage   = share of points every 100 m within 0.5 km of a station
-    bonus      = 15 * coverage
-    score      = clamp(100 - riskPoints + bonus, 0, 100)
-    return { score, lengthKm, factors, bonus, riskPoints }
+    samples    = points every 100 m along the route
+    police     = 10 * share(samples within 500 m of a police station)
+    activity   = 10 * share(samples within 100 m of a place counted at `when`)
+    mainRoad   = 10 * share(samples within 30 m of a main road)
+    lighting   = isDay(when) ? 10 : 10 * share(samples within 30 m of a lit road)
+    ratingAdj  = 10 * (shrunkWeightedAvgStars - 3) / 2   // 0 if no overlapping ratings
+    score      = clamp(60 + police + activity + mainRoad + lighting + ratingAdj - riskPoints, 0, 100)
 ```
 
 ### 7.4 Worked example (illustrative only, don't quote in the demo)
+*This example shows the risk part only and predates the base-60 formula; the risk numbers are unchanged and are checked by a unit test.*
 Night departure (×1.6):
 
 | | Route A (4.2 km, 12 min) | Route B (4.9 km, 14 min) |
@@ -252,9 +268,13 @@ Night departure (×1.6):
 The app recommends B: 0.7 km and about 2 minutes longer, but far safer.
 
 ### 7.5 "Why this route?" panel (main demo feature)
-For each route, show the score, then one line per factor. For example:
+For each route, show the score, then "Starts at 60" and one line per factor. For example:
 - "−9.3 points: harassment report 5 days ago, confirmed by 3 users, night-time"
-- "+1.5 points: 10% of the route is near a police station"
+- "+1.0 points: 10% of the route is within 500 m of a police station"
+- "+4.0 points: 40% passes places open at this hour (or 24 h)"
+- "+7.0 points: 70% is on main roads"
+- "+6.0 points: 60% is on lit roads" (by day: "Daylight: the whole route counts as lit")
+- "+2.1 points: 3 trip ratings on shared roads (avg 4.3★)"
 
 The point value of a report = its share of riskPoints (`k × risk / lengthKm`, scaled down if riskPoints was capped at 100).
 
@@ -263,7 +283,8 @@ The point value of a report = its share of riskPoints (`k × risk / lengthKm`, s
 
 ### 7.7 Edge cases
 - **ORS returns only one route:** add a small detour via-point and request again. If there's still only one, show it and say "no alternative route found".
-- **No reports nearby:** the score comes only from the police bonus. Show "Not enough community data here".
+- **No reports nearby:** the score comes only from the base and the environment bonuses. Show "Not enough community data here".
+- **OpenStreetMap data not loaded yet / Overpass down:** score without police, activity and main-road bonuses (daylight lighting still applies), show a notice, and keep retrying in the background. All routes in a search are affected equally, so the comparison stays fair.
 - **Route under 300 m:** skip sampling and check only the start and end points.
 - **Sample data:** label it clearly in the UI.
 
@@ -283,6 +304,7 @@ The point value of a report = its share of riskPoints (`k × risk / lengthKm`, s
 | Endpoint | Purpose |
 |---|---|
 | `POST /api/routes` | Proxy to ORS (hides the key); returns alternative routes |
+| `POST /api/osm` | OpenStreetMap data for up to 4 map tiles from `osm_cache`; fetches missing or week-old tiles from Overpass within a 45 s budget, else returns them as `unavailable`/`stale` |
 | `POST /api/trip/start` | Create the trip, generate share_token, send the tracking link to contacts |
 | `POST /api/trip/ping` | Save the last location and timestamp |
 | `POST /api/trip/reached` | Mark the trip reached and send the arrival message |
@@ -341,28 +363,32 @@ Every endpoint except `track` and `telegram/webhook` checks the user's Supabase 
 argon/  (repo: Argus-)
   api/
     routes.js
+    osm.js                 OpenStreetMap tiles from osm_cache (fetches from Overpass if missing)
     trip/start.js  trip/ping.js  trip/reached.js  trip/cancel.js  trip/track.js
     sos.js
     cron/check-trips.js
     telegram/webhook.js
-    _lib/supabaseAdmin.js  _lib/telegram.js  _lib/auth.js
+    _lib/supabaseAdmin.js  _lib/telegram.js  _lib/auth.js  _lib/overpass.js
   docs/
     ARGUS_HANDBOOK.md      (this file)
     validation.md          (results of section 13)
   public/                  manifest icons
-  scripts/seedReports.js   40 sample reports around 5 Bengaluru areas
+  scripts/seedReports.js   seed / clear sample data (npm run seed, npm run seed:clear)
+  scripts/sampleData.js    40 sample reports + 6 route ratings on demo-route streets
+  scripts/fetchOsm.js      warm the OSM cache for the demo area (npm run osm:prefetch)
+  scripts/scoreDemo.js     dev helper: day/night scores for saved routes
   supabase/migrations/001_init.sql
   src/
-    components/  MapView, RouteCard, WhyPanel, SafetySlider, ReportForm,
-                 PlaceCard, ContactList, SOSButton, Navbar ...
+    components/  MapView, RouteCard, WhyPanel, SafetySlider, DepartureTime, AuthForm,
+                 ReportForm, PlaceCard, ContactList, SOSButton, Navbar ...
     pages/       Login, Register, Home, RouteResults, Report, ReportDetail,
                  Trip, Track, Contacts, Places, Rights, Support, Admin,
                  AdminStats, Profile
-    lib/         supabase.js, ors.js, nominatim.js, overpass.js,
-                 scoring.js, config.js, geo.js
+    lib/         supabase.js, ors.js, nominatim.js, overpass.js (client for /api/osm),
+                 scoring.js, config.js, geo.js, tiles.js, spatial.js, openingHours.js
     data/        helplines.json, rights/*.md
-    hooks/       useAuth.js, useReports.js ...
-  tests/scoring.test.js
+    hooks/       useAuth.jsx, useScoringData.js, useReports.js ...
+  tests/scoring.test.js  tests/openingHours.test.js
   .env.example
   .gitignore     (.env, node_modules, dist, .vercel)
   CLAUDE.md
@@ -378,6 +404,7 @@ argon/  (repo: Argus-)
 | `ORS_API_KEY` | api only | **YES** |
 | `TELEGRAM_BOT_TOKEN` | api only | **YES** |
 | `VITE_TELEGRAM_BOT_USERNAME` | browser | no |
+| `VITE_NOMINATIM_EMAIL` | browser (optional contact email for the Nominatim usage policy) | no |
 | `CRON_SECRET` | api only | **YES** |
 | `APP_BASE_URL` | api (for tracking links) | no |
 
@@ -427,15 +454,15 @@ Each phase ends with: **run → test by hand → explain → commit and push**.
 - [ ] Temporary hardcoded sample reports, until Phase 3
 - **Test:** night scores are lower than day scores; the Why panel lists the factors; the slider changes the recommendation.
 
-### Phase 3: Supabase, auth and sample data
-- [ ] `supabase/migrations/001_init.sql`: all tables, triggers and RLS from section 6, plus the storage bucket
+### Phase 3: Supabase, auth, sample data, street environment
+- [x] `supabase/migrations/001_init.sql`: all tables (incl. `route_ratings`), triggers, column grants and RLS from section 6, plus the storage bucket and `delete_sample_data()`
 - [ ] Kiran runs the SQL in the Supabase SQL editor
-- [ ] Supabase client; Register, Login and Logout; protected routes; profile created on signup
+- [x] Supabase client; Register, Login and Logout; protected routes; profile created on signup
 - [ ] Kiran sets his `profiles.role` to `admin`
-- [ ] `scripts/seedReports.js`: 40 approved sample reports (`is_sample = true`) around 5 Bengaluru areas (for example Koramangala, Indiranagar, Majestic, Whitefield, Jayanagar)
-- [ ] Overpass police-station fetch with caching in `osm_cache`
-- [ ] Scoring uses the real reports and police stations
-- **Test:** log in, search, and see scores computed from the seeded data, with the police bonus in the Why panel.
+- [x] `scripts/seedReports.js` + `scripts/sampleData.js`: 40 approved sample reports (`is_sample = true`) on real streets used by six demo routes across Koramangala, Indiranagar, Majestic, Whitefield and Jayanagar, plus 6 sample route ratings; `npm run seed:clear` removes all sample data
+- [x] Overpass fetch per map tile (police, hospitals, clinics, NGOs, open places, main roads, lit roads) via `/api/osm`, cached in `osm_cache`, with retry/backoff that never blocks route search; `npm run osm:prefetch`
+- [x] Scoring uses the real reports, OSM environment bonuses (police max +10, activity, main roads, lighting) and route ratings
+- **Test:** log in, search, and see scores computed from the seeded data, with environment and rating lines in the Why panel.
 
 ### Phase 4: Reports, moderation, heatmap (Modules B + G, part 1)
 - [ ] Report form: tap the map to drop a pin, category, comment, optional photo (compressed, Supabase Storage)
@@ -454,6 +481,7 @@ Each phase ends with: **run → test by hand → explain → commit and push**.
 - [ ] `/api/sos`
 - [ ] `/api/cron/check-trips` with `CRON_SECRET`, alerting once
 - [ ] "Send test message" button for contacts
+- [ ] **Rate this route** after "Reached safely": 1–5 stars + tags, saved to `route_ratings` with the trip's geometry minus ~300 m at each end; one rating per trip
 - **Note:** Telegram needs a public URL, so the full test may happen after Phase 8.
 - **Test:** link yourself as a contact; start a 2-minute trip; do nothing; get **one** alert. SOS works. The tracking link opens without login.
 
@@ -495,9 +523,13 @@ Each phase ends with: **run → test by hand → explain → commit and push**.
 - A report on the route is counted; a report 60 m away is not.
 - Ages of 0, 30 and 60 days give weights 1, 0.5 and 0.25.
 - Night gives higher risk than day for the same report.
-- The score is always between 0 and 100.
-- A route with no reports and no police coverage scores 100.
+- The score is always between 0 and 100; a route with every bonus reaches 100.
+- A route with no reports and no environment data scores the base (60) at night, 70 by day (daylight).
 - The confirmation boost is capped at +50%.
+- Police within 500 m, main roads within 30 m, lit roads within 30 m are counted correctly; a main road 60 m away is not.
+- At night only open/24 h places count as activity; places closed at the departure time never count.
+- Good ratings on the same roads add points, bad ones subtract; non-overlapping ratings have no effect; overlap and age reduce the effect; the adjustment never exceeds ±10.
+- The `opening_hours` reader handles 24/7, day ranges, `off`, split hours and hours past midnight (`tests/openingHours.test.js`).
 
 ### 13.2 Route validation
 Use 5 real Bengaluru source and destination pairs, each run for a day and a night departure:
@@ -514,6 +546,8 @@ Use 5 real Bengaluru source and destination pairs, each run for a day and a nigh
 | No time multiplier | 1.0 always | does the day/night difference disappear? |
 | No freshness decay | age factor 1 | do old reports distort the routes? |
 | No police bonus | bonus 0 | how many recommendations change? |
+| No environment bonuses | activity, main road, lighting = 0 | how much do street features change the choice? |
+| No route ratings | adjustment 0 | effect of user reviews |
 | No confirmations | boost 1 | effect on scores |
 
 ### 13.4 Functional tests
@@ -550,7 +584,9 @@ Use 5 real Bengaluru source and destination pairs, each run for a day and a nigh
 | Safe-route apps already exist. What's new? | A transparent, time-aware, moderated scoring model with measured validation on Bengaluru routes, plus a broader support platform on a free open-source stack. |
 | Is this machine learning? | No. It's a weighted spatial risk model, which is explainable and defensible. ML is future scope. |
 | How do you stop fake reports? | Admin approval, confirmations from other users and freshness decay. |
-| What if nobody reports anything in an area? | The police bonus gives a baseline, and the app shows "not enough community data". |
+| What if nobody reports anything in an area? | The score then comes from the street itself: police nearby, open shops and places, main roads and lighting from OpenStreetMap. The app also shows "not enough community data". |
+| How do you know if a street is lit or busy at night? | OpenStreetMap `lit` tags and road types (main roads are assumed lit unless tagged otherwise), and `opening_hours` of shops and eateries: at night only places open at that hour or 24/7 count. These are proxies, stated as assumptions. |
+| Can one bad review ruin a route's score? | No. Ratings are weighted by how much of the route they overlap and by age, and the average is pulled towards neutral, so it takes several consistent ratings to reach the ±10 limit. |
 | Why a PWA and not an Android app? | It fits the time and zero budget. Capacitor is the next phase for background location. |
 | How accurate are the weights? | They're design assumptions tuned by testing; the ablation test shows how much each factor matters. |
 | Why not alert the police automatically? | There's no public integration, and false alerts have consequences, so we offer a one-tap 112 call and the nearest station. |

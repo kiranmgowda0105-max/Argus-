@@ -7,9 +7,13 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "seed": "node --env-file=.env scripts/seedReports.js",
+    "seed:clear": "node --env-file=.env scripts/seedReports.js --clear",
+    "osm:prefetch": "node --env-file=.env scripts/fetchOsm.js"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "@turf/along": "^7.4.0",
     "@turf/distance": "^7.4.0",
     "@turf/helpers": "^7.4.0",

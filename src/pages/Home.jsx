@@ -6,18 +6,34 @@ import SafetySlider from '../components/SafetySlider.jsx';
 import DepartureTime from '../components/DepartureTime.jsx';
 import { geocode } from '../lib/nominatim.js';
 import { fetchRoutes } from '../lib/ors.js';
-import { scoreRoute, recommend } from '../lib/scoring.js';
+import { scoreRoute, recommend, prepareContext } from '../lib/scoring.js';
 import { DEFAULT_SAFETY_WEIGHT, SCORE_DISCLAIMER } from '../lib/config.js';
-// TEMPORARY until Phase 3 (Supabase reports + cached Overpass police stations):
-import { getSampleReports } from '../data/sampleReports.js';
-import policeStations from '../data/policeStations.json';
+import { useScoringData } from '../hooks/useScoringData.js';
 
 const EMPTY = { text: '', options: [], selected: null };
 const PROFILES = [
   { id: 'foot-walking', label: 'Walk' },
   { id: 'driving-car', label: 'Drive' },
 ];
-const SAMPLE_REPORTS = getSampleReports();
+
+function EnvStatus({ status }) {
+  if (status.state === 'loading') {
+    return (
+      <p className="rounded-xl bg-sky-50 p-3 text-sm text-sky-900">
+        Loading street data (police, lighting, open places)… {status.loaded}/{status.total} map areas
+      </p>
+    );
+  }
+  if (status.state === 'partial') {
+    return (
+      <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+        OpenStreetMap is busy, so street data is missing for {status.total - status.loaded} of {status.total} map areas.
+        Police, lighting and open-place bonuses may be lower than they should be. Search again in a few minutes.
+      </p>
+    );
+  }
+  return null;
+}
 
 function PlaceField({ label, placeholder, field, onChange, onPick }) {
   return (
@@ -61,12 +77,27 @@ export default function Home() {
   const [note, setNote] = useState('');
   const [selectedId, setSelectedId] = useState(null);
 
+  // Reports, route ratings and OpenStreetMap data for the area around the routes.
+  const { reports, ratings, env, envStatus, error: dataError } = useScoringData(routes);
+  const ctx = useMemo(
+    () =>
+      prepareContext({
+        reports,
+        ratings,
+        police: env.police,
+        activity: env.activity,
+        roads: env.road,
+        envLoaded: envStatus.loaded > 0,
+      }),
+    [reports, ratings, env, envStatus.loaded]
+  );
+
   // Score every route in the browser. Changing the departure time re-scores instantly (no new API call).
   const scored = useMemo(() => {
     const now = new Date();
     const when = departAt ? new Date(departAt) : now;
-    return routes.map((r) => ({ ...r, safety: scoreRoute(r, SAMPLE_REPORTS, policeStations, { when, now }) }));
-  }, [routes, departAt]);
+    return routes.map((r) => ({ ...r, safety: scoreRoute(r, ctx, { when, now }) }));
+  }, [routes, departAt, ctx]);
 
   const rec = useMemo(() => recommend(scored, safetyWeight), [scored, safetyWeight]);
 
@@ -136,6 +167,7 @@ export default function Home() {
   const busy = status !== 'idle';
   const selectedIndex = scored.findIndex((r) => r.id === selectedId);
   const selected = scored[selectedIndex];
+  const usesSample = reports.some((r) => r.is_sample) || ratings.some((r) => r.is_sample);
 
   return (
     <div className="flex h-full flex-col md:flex-row">
@@ -146,8 +178,8 @@ export default function Home() {
           onSelect={setSelectedId}
           from={from.selected}
           to={to.selected}
-          reports={SAMPLE_REPORTS}
-          stations={scored.length ? policeStations : []}
+          reports={scored.length ? reports : []}
+          stations={scored.length ? env.police : []}
         />
       </div>
 
@@ -181,9 +213,11 @@ export default function Home() {
           <div className="mt-5 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-semibold">{scored.length} route{scored.length > 1 ? 's' : ''} found</h2>
-              <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700">Sample data</span>
+              {usesSample && <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700">Includes sample data</span>}
             </div>
             {note && <p className="rounded-xl bg-slate-100 p-3 text-sm text-slate-700">{note}</p>}
+            {dataError && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{dataError}</p>}
+            <EnvStatus status={envStatus} />
 
             <div className="space-y-2">
               {scored.map((r, i) => (
