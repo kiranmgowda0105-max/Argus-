@@ -1,6 +1,7 @@
 import { Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
 import BottomNav from './components/BottomNav.jsx';
+import UpdatePrompt from './components/UpdatePrompt.jsx';
 import Home from './pages/Home.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
@@ -75,6 +76,7 @@ export default function App() {
           </Routes>
         </main>
         <BottomNav />
+        <UpdatePrompt />
       </div>
     </AuthProvider>
   );

@@ -117,7 +117,7 @@ Around the route planner, the platform adds a **safe places map**, a **legal rig
 | Alerts | **Telegram Bot API** | Each contact must press **Start** on the bot once |
 | Free fallback sharing | `wa.me` and `sms:` links | No paid SMS |
 | Charts | **Chart.js** (react-chartjs-2) | Admin statistics |
-| PWA | **vite-plugin-pwa** | Installable |
+| PWA | **vite-plugin-pwa** | Installable (manifest "ARGUS", theme `#4338ca`, icons 64/192/512 + maskable from `public/icon.svg`). Service worker only in production builds. Precaches only the app's own files; **no runtime caching**, so `/api/*` and Supabase calls always go to the network. `registerType: 'prompt'` + "New version available — Refresh" bar (`autoUpdate` would reload the page by itself and could interrupt an active ride). |
 | Tests | **Vitest** | Scoring engine unit tests |
 | Hosting | **Vercel** (frontend + api) | Connected to the GitHub repo |
 | Version control | Git + GitHub (`kiranmgowda0105-max/Argus-`) | Commit after every phase |
@@ -401,7 +401,7 @@ argon/  (repo: Argus-)
   docs/
     ARGUS_HANDBOOK.md      (this file)
     validation.md          (results of section 13)
-  public/                  manifest icons
+  public/                  icon.svg (logo) + generated PWA icons (npm run icons, config in pwa-assets.config.js)
   scripts/seedReports.js   seed / clear sample data (npm run seed, npm run seed:clear)
   scripts/sampleData.js    40 sample reports + 6 route ratings on demo-route streets
   scripts/fetchOsm.js      warm the OSM cache for the demo area (npm run osm:prefetch)
@@ -415,7 +415,7 @@ argon/  (repo: Argus-)
   src/
     components/  MapView, RouteCard, WhyPanel, SafetySlider, DepartureTime, AuthForm,
                  ReportForm, RideMap, EmergencyBar (SOS + 112), AreYouOk, DriverScreen,
-                 RatingForm, PlaceCard, Navbar ...
+                 RatingForm, RideSimulator (dev only), UpdatePrompt (PWA), PlaceCard, Navbar ...
     pages/       Login, Register, Home, Report, ReportDetail, Ride, RideStart, Trip, Track,
                  Contacts, Places, Rights, Support, Admin, AdminStats, Profile
     lib/         supabase.js, ors.js, nominatim.js, overpass.js (client for /api/osm),
@@ -459,6 +459,8 @@ argon/  (repo: Argus-)
 ## 12. BUILD PLAN — phases and tasks (execute one by one)
 
 Each phase ends with: **run → test by hand → explain → commit and push**.
+
+**Order changed (Kiran's decision):** the PWA part of Phase 7 and the deployment (Phase 8) were done right after Phase 5, before Phase 6, so Ride Mode can be tested on a real phone. Order now: 1 → 5, PWA + 8, 6, rest of 7, 9.
 
 ### Phase 0: Prerequisites (Kiran does these by hand)
 - [ ] Node.js LTS installed (`node -v`); Git installed (`git --version`)
@@ -535,18 +537,61 @@ Each phase ends with: **run → test by hand → explain → commit and push**.
 - [ ] Admin statistics with Chart.js: reports by category, by area and by week
 - [ ] CSV export of reports
 - [ ] Places approval queue in the admin panel
-- [ ] PWA: manifest, icons, installable (vite-plugin-pwa)
+- [x] PWA: manifest, icons, installable (vite-plugin-pwa), update prompt (done early, with Phase 8)
 - [ ] Privacy note, score disclaimer, delete account, automatic deletion of trips older than 7 days (in the cron job)
 - [ ] Mobile layout check on every page
 - [ ] (Stretch) Kannada language switch
 
-### Phase 8: Deploy
-- [ ] Import the GitHub repo into Vercel; add every environment variable from section 10
-- [ ] Add the Vercel URL in Supabase → Authentication → URL Configuration
-- [ ] Set `APP_BASE_URL` in Vercel to the live URL (used in tracking links)
-- [ ] Set the Telegram webhook: `npm run telegram:webhook -- <APP_URL>` (sends the secret header value the webhook checks; `-- --info` shows it)
-- [ ] cron-job.org: call `<APP_URL>/api/cron/check-trips` every 2 minutes with header `x-cron-secret: <CRON_SECRET>`
-- [ ] Finish the Phase 5 tests on the live site
+### Phase 8: Deploy (done before Phase 6)
+- [x] `vercel.json`: Vite framework, `dist` output, 7 functions (osm and cron get 60 s), security + cache headers (`/api` no-store, `sw.js` always revalidated, `/assets` immutable), SPA rewrite that leaves `/api/` alone
+- [x] PWA (from Phase 7) and `npm run telegram:webhook -- <URL> [--print]`
+- [ ] Kiran: steps A–F below
+- [ ] Finish the Phase 5 tests on the live site (checklist G)
+
+**A. Import the repo in Vercel**
+1. vercel.com → **Add New… → Project** → import `kiranmgowda0105-max/Argus-` (allow Vercel access to the repo if asked).
+2. Project name: e.g. `argus-blr` → the address becomes `https://argus-blr.vercel.app`. Framework, build command and output folder come from `vercel.json` (Vite, `npm run build`, `dist`).
+3. **Environment Variables** (all environments). Values are the same as in the local `.env`; you can paste the whole `.env` into the first Key field and Vercel splits it (then delete the empty `APP_BASE_URL` row).
+
+| Name | Where the value comes from |
+|---|---|
+| `VITE_SUPABASE_URL` | Supabase → Project Settings → Data API → Project URL |
+| `SUPABASE_URL` | the same Project URL |
+| `VITE_SUPABASE_ANON_KEY` | Supabase → Project Settings → API Keys → **Publishable** key (`sb_publishable_…`) |
+| `SUPABASE_SERVICE_ROLE_KEY` | same page → **Secret** key (`sb_secret_…`) — secret |
+| `ORS_API_KEY` | openrouteservice / HeiGIT account dashboard → API key — secret |
+| `TELEGRAM_BOT_TOKEN` | Telegram @BotFather → /mybots → your bot → API Token — secret |
+| `VITE_TELEGRAM_BOT_USERNAME` | bot username without `@` |
+| `CRON_SECRET` | the long random string in `.env` (also used by cron-job.org) — secret |
+| `VITE_NOMINATIM_EMAIL` | optional: contact email for Nominatim |
+| `APP_BASE_URL` | **after the first deploy** (step B) |
+
+4. **Deploy.** `VITE_*` values are built into the page, so any change to them needs a redeploy.
+
+**B. APP_BASE_URL** — Project → Settings → Domains: copy the production address (`https://argus-blr.vercel.app`, not the long per-deployment address, which Vercel protects with a login). Settings → Environment Variables → add `APP_BASE_URL` = that address, no trailing slash. Deployments → latest → ⋯ → **Redeploy**. Tracking links and alert messages use it.
+
+**C. Supabase Auth URLs** — Supabase → Authentication → URL Configuration: **Site URL** = `https://argus-blr.vercel.app`; **Redirect URLs**: add `https://argus-blr.vercel.app/**` (keep `http://localhost:5173/**` for development). Confirmation emails then open the live site.
+
+**D. Telegram webhook** — stop `npm run telegram:poll` if it is running, then on the laptop: `npm run telegram:webhook -- https://argus-blr.vercel.app` (prints `✓ @<bot> now sends messages to …/api/telegram/webhook`). To do it in a browser instead: `npm run telegram:webhook -- https://argus-blr.vercel.app --print` prints the exact `https://api.telegram.org/bot<TOKEN>/setWebhook?url=…&secret_token=…` URL to open (it contains the token: don't share it). A URL **without** `secret_token` will not work, because the webhook refuses calls without Telegram's secret header. Check with `npm run telegram:webhook -- --info` (no `last_error_message`). While the webhook is set, `telegram:poll` can't be used.
+
+**E. cron-job.org** — Create cronjob: URL `https://argus-blr.vercel.app/api/cron/check-trips`; schedule **every 2 minutes** (crontab `*/2 * * * *`); Advanced → request method **GET**, header `x-cron-secret` = the `CRON_SECRET` value; notify on failure; save → **Test run** → expect status 200 and `{"etaAlerts":0,"checkAlerts":0,"deleted":0,"errors":[]}` (401 = wrong header). This also keeps the free Supabase project from pausing.
+
+**F. Install on Android** — open the address in **Chrome** → log in → **Install app** (banner, or ⋮ menu → Install app / Add to home screen → Install). Open ARGUS from the home-screen icon (full screen, no address bar). On the first ride allow location ("While using the app"). Keep ARGUS open on screen during rides.
+
+**G. Live test checklist**
+1. Site opens over https; register → the confirmation email opens the live site; log in.
+2. Route search shows 2–3 scored routes and street data loads (ORS + Overpass work from Vercel).
+3. Submit a report with a photo, approve it as admin, see it on the heatmap.
+4. Contacts → open the link on a phone → **Start** in Telegram → card turns **Linked** → test message arrives.
+5. App installs on Android and opens full screen with the ARGUS icon.
+6. On the phone, start a short **Walk** ride → Telegram message with ride details and tracking link; the link opens on another phone **without login** and the dot moves.
+7. Stand still for 5+ minutes away from the destination → "Are you OK?"; don't answer → one alert after 2 minutes.
+8. Start a 2-minute ride and do nothing → **exactly one** missed-ETA alert within about 4 minutes (cron-job.org history shows 200s).
+9. SOS → message + map pin to contacts; Call 112 opens the dialler (don't call).
+10. "Send route to driver" → link opens Google Maps with the route, no tracking link in it.
+11. Reached safely → arrival message; rate the route; tracking page now shows "reached" and no location.
+12. Airplane mode → the installed app still opens (data fails, Call 112 works).
+13. After the next push, reopen the app → "New version available — Refresh".
 
 ### Phase 9: Testing, validation, demo
 - [ ] Device tests: 2 phones, 2 browsers, mobile data and Wi-Fi

@@ -68,12 +68,13 @@ OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (type
 
 ## Commands
 - `npm run dev` — app at http://localhost:5173. A small plugin in `vite.config.js` also runs the `api/*.js` handlers locally (reads server vars from `.env`), so no Vercel CLI is needed in dev. Files under `api/_lib/` are never exposed as routes.
-- `npm run build` — production build to `dist/`.
+- `npm run build` — production build to `dist/` (+ `sw.js`, `manifest.webmanifest`).
+- PWA: vite-plugin-pwa, `registerType: 'prompt'` (UpdatePrompt.jsx; autoUpdate would reload mid-ride), SW only in production, precache only own build files, no runtime caching (never cache `/api` or Supabase). Icons from `public/icon.svg` via `npm run icons`.
 - `npm test` — Vitest (`tests/scoring.test.js`, `tests/openingHours.test.js`, `tests/tripMonitor.test.js`).
 - `npm run seed` / `npm run seed:clear` — insert (after clearing) / delete all sample data (service role, reads `.env`). SQL alternative: `select public.delete_sample_data();`
 - `npm run osm:prefetch` — warm `osm_cache` for the demo area with retry/backoff.
 - `npm run check:ride` — end-to-end Ride Mode check against the running dev server (temporary user, fast-forwards time in the DB, cleans up).
-- `npm run telegram:webhook -- <https URL>` (or `-- --info` / `-- --delete`) — register the bot webhook with its secret header (secret = sha256 of the bot token). `npm run telegram:poll` — local dev: receive bot messages without a webhook. `npm run cron:local` — call the cron endpoint every minute.
+- `npm run telegram:webhook -- <https URL>` (add `--print` to get the browser URL; or `-- --info` / `-- --delete`) — register the bot webhook with its secret header (secret = sha256 of the bot token). `npm run telegram:poll` — local dev: receive bot messages without a webhook. `npm run cron:local` — call the cron endpoint every minute.
 - `npm run check:rls` — 46 security checks (RLS, grants, triggers, storage) with temporary users; cleans up after itself. Run after any SQL change.
 - `node scripts/scoreDemo.js <routes.json>` — dev helper: scores saved ORS routes day vs night with the sample data.
 - Supabase keys in `.env` are the new format (`sb_publishable_…` browser, `sb_secret_…` server); supabase-js accepts them under the existing variable names.
@@ -85,4 +86,5 @@ OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (type
 - Phase 2 (scoring engine, Why panel, slider, departure time): done, pushed.
 - Phase 3 (Supabase schema + RLS, auth, seed/clear sample data, OSM environment bonuses, route_ratings): done, pushed. SQL applied, seeded, Kiran is admin. Route-rating form is a Phase 5 task.
 - Phase 4 (report form + photo, report detail + confirm, admin queue, heatmap, bottom nav, check:rls): done, pushed.
-- Phase 5 (Ride Mode: contacts + Telegram, start ride, live tracking, deviation/stop checks, SOS, cron, rating): built. Needs `002_ride_mode.sql` applied.
+- Phase 5 (Ride Mode: contacts + Telegram, start ride, live tracking, deviation/stop checks, SOS, cron, rating): done, pushed. `002_ride_mode.sql` applied.
+- **Order changed:** PWA (from Phase 7) + deploy (Phase 8) done before Phase 6. Code ready and pushed; Kiran does Vercel/Supabase/Telegram/cron-job.org steps A–F in handbook Phase 8, then live checklist G. Next: Phase 6, then rest of Phase 7, Phase 9.

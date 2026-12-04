@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { VitePWA } from 'vite-plugin-pwa';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -46,9 +47,52 @@ function apiDevServer() {
   };
 }
 
+// Installable app (PWA). Service worker is built for production only (never in `npm run dev`).
+// Caching: ONLY the app's own build files (JS, CSS, HTML, icons) are precached, so the app opens
+// offline. There are no runtime caching rules, so /api/* and Supabase calls always go to the network
+// and are never cached. Data bundled into the JS (e.g. src/data/helplines.json in Phase 6) is part
+// of the precache, so helpline numbers will be available offline automatically.
+// registerType 'prompt' (not 'autoUpdate'): 'autoUpdate' reloads the page by itself, which could
+// interrupt an active ride. New versions still download in the background; UpdatePrompt.jsx shows
+// "New version available — Refresh".
+function pwa() {
+  return VitePWA({
+    registerType: 'prompt',
+    injectRegister: false, // registered by src/components/UpdatePrompt.jsx
+    devOptions: { enabled: false },
+    manifest: {
+      id: '/',
+      name: 'ARGUS',
+      short_name: 'ARGUS',
+      description: 'Safer routes and Ride Mode for women in Bengaluru',
+      lang: 'en-IN',
+      start_url: '/',
+      scope: '/',
+      display: 'standalone',
+      orientation: 'portrait',
+      theme_color: '#4338ca',
+      background_color: '#ffffff',
+      categories: ['navigation', 'travel', 'lifestyle'],
+      icons: [
+        { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
+        { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+        { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+        { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+    },
+    workbox: {
+      globPatterns: ['**/*.{js,css,html,svg,png,ico,json,webmanifest}'],
+      navigateFallback: '/index.html',
+      navigateFallbackDenylist: [/^\/api\//],
+      cleanupOutdatedCaches: true,
+      maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+    },
+  });
+}
+
 export default defineConfig(({ mode }) => {
   // Make server-only variables from .env available to api/ handlers in dev.
   const env = loadEnv(mode, process.cwd(), '');
   for (const [k, v] of Object.entries(env)) if (process.env[k] === undefined) process.env[k] = v;
-  return { plugins: [react(), tailwindcss(), apiDevServer()] };
+  return { plugins: [react(), tailwindcss(), apiDevServer(), pwa()] };
 });

@@ -15,7 +15,8 @@
     "telegram:webhook": "node --env-file=.env scripts/telegramWebhook.js",
     "telegram:poll": "node --env-file=.env scripts/telegramPoll.js",
     "cron:local": "node --env-file=.env scripts/cronLocal.js",
-    "check:ride": "node --env-file=.env scripts/checkRide.js"
+    "check:ride": "node --env-file=.env scripts/checkRide.js",
+    "icons": "pwa-assets-generator"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -33,9 +34,12 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@vite-pwa/assets-generator": "^1.0.4",
     "@vitejs/plugin-react": "^6.3.0",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
+    "workbox-window": "^7.4.1"
   }
 }
