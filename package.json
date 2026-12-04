@@ -11,7 +11,11 @@
     "seed": "node --env-file=.env scripts/seedReports.js",
     "seed:clear": "node --env-file=.env scripts/seedReports.js --clear",
     "osm:prefetch": "node --env-file=.env scripts/fetchOsm.js",
-    "check:rls": "node --env-file=.env scripts/checkRls.js"
+    "check:rls": "node --env-file=.env scripts/checkRls.js",
+    "telegram:webhook": "node --env-file=.env scripts/telegramWebhook.js",
+    "telegram:poll": "node --env-file=.env scripts/telegramPoll.js",
+    "cron:local": "node --env-file=.env scripts/cronLocal.js",
+    "check:ride": "node --env-file=.env scripts/checkRide.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

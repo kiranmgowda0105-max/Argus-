@@ -101,3 +101,32 @@ export const BANDS = [
 export const DEFAULT_SAFETY_WEIGHT = 0.5;
 
 export const SCORE_DISCLAIMER = 'Score is an estimate based on community reports and may be incomplete.';
+
+// --- Ride Mode: trips, monitoring and alerts (Phase 5, handbook section 8) ---
+export const RIDE_TYPES = [
+  { id: 'rapido', label: 'Rapido', icon: '🏍️', vehicle: true },
+  { id: 'uber', label: 'Uber', icon: '🚗', vehicle: true },
+  { id: 'ola', label: 'Ola', icon: '🚕', vehicle: true },
+  { id: 'auto', label: 'Auto', icon: '🛺', vehicle: true },
+  { id: 'taxi', label: 'Taxi', icon: '🚖', vehicle: true },
+  { id: 'walk', label: 'Walking', icon: '🚶‍♀️', vehicle: false },
+  { id: 'other', label: 'Other', icon: '🚌', vehicle: false },
+];
+
+export const TRIP = {
+  pingSec: 20, // location ping while the trip screen is open (15–30 s)
+  sosPingSec: 10, // faster pings after SOS
+  deviationKm: 0.3, // "off route" = more than 300 m from ALL suggested routes…
+  deviationPings: 2, // …for this many pings in a row
+  deviationSnoozeMin: 5, // after "I'm OK" for a deviation, don't ask again for 5 min
+  stopMin: 5, // stopped this long…
+  stopRadiusKm: 0.075, // …within 75 m (GPS jitter)…
+  nearDestKm: 0.3, // …and more than 300 m from the destination → "Are you OK?"
+  checkTimeoutSec: 120, // no answer to "Are you OK?" in 2 min → alert contacts
+  maxAccuracyM: 150, // ignore GPS fixes worse than this for deviation/stop checks
+  trimKm: 0.3, // post-ride rating: drop ~300 m at each end so home/destination aren't stored
+  keepDays: 7, // trips are deleted after 7 days
+  minEtaMin: 2,
+  maxEtaMin: 12 * 60,
+  maxContacts: 5,
+};

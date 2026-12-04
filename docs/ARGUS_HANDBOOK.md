@@ -49,8 +49,9 @@ Around the route planner, the platform adds a **safe places map**, a **legal rig
 1. The user logs in and enters a source and destination, plus an optional departure time.
 2. The system fetches 2–3 alternative routes and scores each out of 100.
 3. The user sees the fastest and safest routes on a map, with a **"Why this route?"** explanation and a **fastest ↔ safest slider**.
-4. The user starts the trip with an ETA, and trusted contacts get a **tracking link**.
-5. The user taps **"Reached safely"**. If she doesn't by the ETA, contacts are **alerted automatically**.
+4. The user starts **Ride Mode** (ride type, vehicle number, ETA). Trusted contacts get the ride details and a **live tracking link** on Telegram, and the driver can be shown the safe route (or it opens in Google Maps).
+5. During the ride, ARGUS asks **"Are you OK?"** if the ride leaves every suggested route or stops for a long time, and alerts contacts if there is no answer.
+6. The user taps **"Reached safely"** and rates the route. If she doesn't by the ETA, contacts are **alerted automatically**.
 
 ---
 
@@ -84,7 +85,7 @@ Around the route planner, the platform adds a **safe places map**, a **legal rig
 |---|---|---|
 | **A. Route planner** (core) | Search source and destination; 2–3 alternative routes; safety score /100; fastest vs safest comparison; heatmap of unsafe areas; "Why this route?" panel; fastest↔safest slider; departure-time selector | **Must** |
 | **B. Reports and moderation** | Drop a pin with category, comment and optional photo; users confirm reports; admin approves or rejects; reports lose weight with age | **Must** |
-| **C. Trip monitoring and SOS** | Start trip with ETA; tracking link for contacts; "Reached safely"; missed check-in alert via Telegram; SOS with live location; one-tap call to 112 | **Must** |
+| **C. Ride Mode (trip monitoring and SOS)** | Trusted contacts linked via Telegram; start a ride with ride type, vehicle number, driver, plate photo and ETA; live tracking link; "show driver" screen and Google Maps hand-off of the safe route; route-deviation and long-stop "Are you OK?" checks; missed-ETA alert; SOS with live location; one-tap call to 112; post-ride route rating | **Must** |
 | **D. Safe places map** | Add and rate places (PG, hostel, café, bus stop, ATM); filter by type; average safety rating; admin approval | Should |
 | **E. Rights guide and helplines** | FIR, Zero FIR, workplace harassment (POSH), cyber harassment; helpline directory; "what to do if…" flows | Should |
 | **F. Support services directory** | Nearby police stations, hospitals, clinics, counsellors, NGOs (OpenStreetMap) on a map and in a list | Should |
@@ -161,18 +162,18 @@ The backend uses the Supabase **service role key** (server-side only). The brows
 
 ## 6. Database (Supabase Postgres)
 
-Use one SQL migration file: `supabase/migrations/001_init.sql`. Use `uuid` primary keys, `timestamptz` times and `double precision` for lat/lng.
+SQL migrations: `supabase/migrations/001_init.sql` (Phase 3) and `002_ride_mode.sql` (Phase 5: trip columns, contacts.relation, trip write lock, `ride-photos` bucket). Run each once, in order, in the SQL editor. Use `uuid` primary keys, `timestamptz` times and `double precision` for lat/lng.
 
 | Table | Columns | Notes |
 |---|---|---|
 | `profiles` | id (= auth.users.id), name, email, role (`user` \| `admin`, default `user`), language (default `en`), created_at | Created by a trigger on signup; admin role set manually |
-| `contacts` | id, user_id, name, phone (optional), telegram_chat_id, link_code (unique), linked_at, created_at | link_code is used once to connect Telegram |
+| `contacts` | id, user_id, name, relation, phone (optional), telegram_chat_id, link_code (unique), linked_at, created_at | link_code connects one Telegram account; telegram_chat_id is written only by the webhook (server) |
 | `reports` | id, lat, lng, category (`harassment` \| `isolated` \| `lighting` \| `cctv`), severity (number), comment, photo_url, created_by, created_at, status (`pending` \| `approved` \| `rejected`), confirm_count (default 0), is_sample (bool) | Only **approved** reports are used for scoring |
 | `report_confirmations` | report_id, user_id, created_at; **primary key (report_id, user_id)** | Users can't confirm their own report or confirm twice; a trigger updates confirm_count |
 | `places` | id, name, type (`pg` \| `hostel` \| `cafe` \| `busstop` \| `atm` \| `other`), lat, lng, avg_safety, rating_count, created_by, status, is_sample (bool), created_at | Admin approves new places |
 | `place_ratings` | id, place_id, user_id, score (1–5), tags (text[]), comment, created_at; **unique (place_id, user_id)** | A trigger updates avg_safety and rating_count |
 | `osm_cache` | area_key (map tile `latIndex:lngIndex`), type (`police` \| `hospital` \| `clinic` \| `ngo` \| `activity` \| `road`), items (jsonb), fetched_at; **primary key (area_key, type)** | Cache of Overpass results. police/hospital/clinic/ngo: `[{id, name, lat, lng}]`; activity: `[{id, lat, lng, oh?}]` (oh = opening_hours); road: `[{id, main, lit?, c: [[lng, lat]…]}]` (main roads + roads tagged lit=yes). Written only by the service role. |
-| `trips` | id, user_id, source_name, dest_name, route_geometry (jsonb, simplified), started_at, eta, status (`active` \| `reached` \| `alerted` \| `cancelled`), last_lat, last_lng, last_ts, share_token (long random, unique), alert_sent (bool, default false) | Delete after 7 days |
+| `trips` | id, user_id, source_name, dest_name, source/dest lat/lng, profile, route_geometry (chosen route, simplified), alt_geometries (the other suggested routes), safety_score, started_at, eta, status (`active` \| `reached` \| `alerted` \| `cancelled`), ride_type (`rapido` \| `uber` \| `ola` \| `auto` \| `taxi` \| `walk` \| `other`), vehicle_number, driver_name, plate_photo_path, last_lat, last_lng, last_ts, last_accuracy, share_token (64 hex chars, unique), alert_sent, off_route_count, stop_lat/lng/since, check_reason (`deviation` \| `stopped`), check_started_at, check_alert_sent, deviation_snooze_until, sos_at, ended_at | Added by `002_ride_mode.sql`. **Written only by the api (service role)**; the browser can only read/delete its own trips. One ongoing ride per user (unique index). Deleted after 7 days by the cron job. |
 | `route_ratings` | id, user_id, trip_id (nullable, one rating per trip), rating (1–5), tags (text[]: `well_lit`, `poorly_lit`, `crowded`, `deserted`, `police_visible`, `felt_safe`, `felt_unsafe`), comment (private), geometry (jsonb `[[lng, lat]…]`), min/max lat/lng (computed by trigger), is_sample, created_at | Post-trip route reviews (form in Phase 5). The app trims ~300 m off each end of the geometry so home/destination are never stored. Other users only see anonymous rows (no user, trip or comment) through `route_ratings_in_bbox()`. |
 | `score_logs` | id, route_id, factors (jsonb), score, created_at | Optional; for validation |
 
@@ -180,13 +181,13 @@ Use one SQL migration file: `supabase/migrations/001_init.sql`. Use `uuid` prima
 
 **Sample data:** `npm run seed` inserts 40 approved sample reports and 6 sample route ratings placed on real streets used by six demo routes (`scripts/sampleData.js`). Remove all of it with `npm run seed:clear` or `select public.delete_sample_data();`.
 
-**Storage:** bucket `report-photos`. Any logged-in user can upload; photos are public to read only once the report is approved (or simply public, with admin moderation).
+**Storage:** bucket `report-photos`. Any logged-in user can upload; photos are public to read only once the report is approved (or simply public, with admin moderation). Bucket `ride-photos` (number plates) is **private**: users upload to their own folder; contacts see the photo only through a short-lived signed URL made by the api.
 
 **Row Level Security (must be enabled on every table):**
 - Logged-in users can **insert** reports, confirmations, places and ratings for themselves.
 - Users can **read** only `approved` reports and places, plus their own pending ones.
 - Only **admins** (`profiles.role = 'admin'`) can change `status` or read all pending items.
-- Users can read and write only **their own** trips, contacts and route ratings.
+- Users can read and write only **their own** contacts and route ratings, and only **read** their own trips (trip changes go through `/api/trip/*`).
 - Column-level grants stop users from changing fields such as `role`, `status`, `confirm_count` or `telegram_chat_id`.
 - The public tracking page **never** reads `trips` directly. It goes through `/api/trip/track?token=…`, which uses the service role key.
 
@@ -290,43 +291,67 @@ The point value of a report = its share of riskPoints (`k × risk / lengthKm`, s
 
 ---
 
-## 8. Trip monitoring, SOS and alerts
+## 8. Ride Mode: trip monitoring, SOS and alerts
+
+Ride Mode is for cabs (Rapido, Uber, Ola, auto, taxi), walking or anything else. All thresholds are in `TRIP` in `src/lib/config.js`; the monitoring logic is pure code in `src/lib/tripMonitor.js` (unit-tested in `tests/tripMonitor.test.js`) and runs **on the server** on every ping.
 
 ### 8.1 Trip lifecycle
 | Status | Starts when | What happens |
 |---|---|---|
-| `active` | The user taps Start Trip and picks an ETA | Contacts get the tracking link; the app sends location pings every 30 s while the page is open |
-| `reached` | The user taps "Reached safely" | Contacts get an "arrived" message; tracking stops |
-| `alerted` | The ETA has passed with no confirmation (found by cron) | A Telegram alert with the last known location goes to all linked contacts, **once** |
-| `cancelled` | The user cancels | Tracking stops; optional message to contacts |
+| `active` | The user taps **Start ride** (ride type, vehicle number, optional driver name and number-plate photo, ETA) | Linked contacts get a Telegram message with the ride details, ETA, route score, plate photo and the **live tracking link**. The trip screen sends a location ping every 20 s (10 s after SOS) while it is open. |
+| `reached` | The user taps **Reached safely** | Contacts get an "arrived" message; tracking stops; the user is asked to rate the route |
+| `alerted` | The ETA has passed with no confirmation (found by cron) | One Telegram alert with the ride details and last known location goes to all linked contacts. The user can still tap "Reached safely" or "I'm OK, +15 min" (contacts are told). |
+| `cancelled` | The user taps **End ride** | Tracking stops; contacts are told |
 
-### 8.2 Serverless endpoints (`api/`)
+### 8.2 Safety checks during the ride
+| Check | Rule | Then |
+|---|---|---|
+| **Route deviation** | 2 pings in a row more than **300 m from ALL suggested routes** (the chosen one and the alternatives, because the driver may reasonably take another suggested road). GPS fixes worse than 150 m are ignored. | Full-screen **"Are you OK?"** (sound + vibration) with a 2-minute countdown. "I'm OK" → no new deviation prompt for 5 min. |
+| **Long stop** | Phone stays within 75 m for **more than 5 minutes** and is more than 300 m from the destination | Same "Are you OK?" prompt. "I'm OK" → the 5-minute timer restarts. |
+| **No answer in 2 minutes** | Checked on the next ping, and by the cron job if the phone went quiet | One alert to all contacts (with the last location). If she later taps "I'm OK", contacts are told. |
+| **Missed ETA** | Cron finds active trips past their ETA with `alert_sent = false` | One alert to all contacts (status `alerted`). A conditional database update guarantees **exactly once**, even if two cron runs overlap. |
+| **SOS** | The user taps SOS (3-second countdown with Cancel, or "Send now"), or "I need help" on the "Are you OK?" screen | Immediately sends the location (Telegram message + map pin) and tracking link to all contacts. A second press within 15 s isn't sent twice. |
+
+**Driver hand-off:** "Show driver" opens a full-screen map of the chosen route with the destination in large text. "Open in Google Maps" opens a Google Maps directions link to the destination through **up to 3 waypoints on the chosen route** (Google allows only 3 on phones); the waypoints are the points of the route farthest from the other suggested routes, so Google is forced onto our road. Opening Google Maps on the same phone pauses ARGUS tracking, and the app says so. **"Send route to driver"** shares only this Google Maps route link (WhatsApp or copy), never the tracking link, user name or live location. On the trip screen the two kinds of sharing are separate, labelled cards: **"For the driver: navigation only, does not show your live location"** (big map, Open in Google Maps, Send route to driver) and **"For your trusted contacts"** (copy tracking link, share on WhatsApp).
+
+**Post-ride rating:** after "Reached safely", 1–5 stars + tags + private comment are saved to `route_ratings` with the chosen route minus **300 m at each end** (privacy); one rating per trip.
+
+### 8.3 Serverless endpoints (`api/`)
+Vercel's free Hobby plan allows **12 functions**, so all trip actions share one function, `api/trip/[action].js` (code in `api/_lib/tripActions.js`). 7 functions in total.
+
 | Endpoint | Purpose |
 |---|---|
 | `POST /api/routes` | Proxy to ORS (hides the key); returns alternative routes |
 | `POST /api/osm` | OpenStreetMap data for up to 4 map tiles from `osm_cache`; fetches missing or week-old tiles from Overpass within a 45 s budget, else returns them as `unavailable`/`stale` |
-| `POST /api/trip/start` | Create the trip, generate share_token, send the tracking link to contacts |
-| `POST /api/trip/ping` | Save the last location and timestamp |
-| `POST /api/trip/reached` | Mark the trip reached and send the arrival message |
-| `POST /api/trip/cancel` | Cancel the trip |
-| `GET /api/trip/track?token=…` | Public read-only data: route, last location, status |
-| `POST /api/sos` | Immediately send a live location link (Google Maps / OSM link) to all contacts |
-| `GET /api/cron/check-trips` | Requires the `CRON_SECRET` header; finds active trips past their ETA where `alert_sent = false`, alerts contacts, sets `alert_sent = true` and status `alerted` |
-| `POST /api/telegram/webhook` | Receives `/start <linkCode>` and stores the chat id on the matching contact |
+| `POST /api/trip/start` | Validate, simplify the routes, create the trip, message contacts the tracking link (and plate photo). 409 if a ride is already in progress. |
+| `POST /api/trip/ping` | Save location; run the deviation / long-stop checks; escalate an unanswered check |
+| `POST /api/trip/ok` | "I'm OK": close the check (tell contacts if they were already alerted) |
+| `POST /api/trip/extend` | Add 5–120 min to the ETA (after a missed-ETA alert: back to `active`, contacts told) |
+| `POST /api/trip/reached` | Mark reached, send the arrival message |
+| `POST /api/trip/cancel` | End the ride, tell contacts |
+| `GET /api/trip/track?token=…` | Public read-only data: name (first name only), ride details, route, last location, check/SOS state. After the ride ends: status only, **no location**. |
+| `POST /api/sos` | Immediately send the location and tracking link to all contacts (with or without a trip) |
+| `POST /api/contacts/test` | Send a test Telegram message to one linked contact |
+| `GET /api/cron/check-trips` | Requires `x-cron-secret: <CRON_SECRET>` (or `Authorization: Bearer`); missed-ETA alerts, unanswered-check alerts, deletes trips (and plate photos) older than 7 days |
+| `POST /api/telegram/webhook` | Requires Telegram's secret header; `/start <linkCode>` links the contact, `/stop` unlinks |
 
-Every endpoint except `track` and `telegram/webhook` checks the user's Supabase access token.
+Every endpoint except `track`, `telegram/webhook` and `cron` checks the user's Supabase access token.
 
-### 8.3 Linking a contact to Telegram
-1. The user adds a contact, and the app generates a `link_code` and the link `https://t.me/<BotUsername>?start=<link_code>`.
-2. The user sends the link to the contact (copy, WhatsApp or SMS share buttons).
-3. The contact opens it and presses **Start**. Telegram calls the webhook, and the webhook stores `telegram_chat_id`.
-4. The app shows the contact as **Linked**. Add a "Send test message" button.
+### 8.4 Linking a contact to Telegram
+1. The user adds a contact (name, relation, optional phone). The database generates a `link_code`; the app shows `https://t.me/<BotUsername>?start=<link_code>`.
+2. The user sends the link (WhatsApp, SMS, copy, or the phone's share sheet).
+3. The contact opens it and presses **Start**. Telegram calls the webhook, which checks the secret header and stores `telegram_chat_id`. A link already used by another Telegram account is refused.
+4. The contacts page refreshes every 5 s and shows the contact as **Linked**; "Send test message" checks it end to end. If a contact blocks the bot, the next message fails and the contact is marked unlinked.
 
-### 8.4 Honest limits (state these in the report and demo)
-- A web page **cannot track location or trigger SOS when the phone is locked**. The missed check-in alert covers part of this gap.
-- Telegram alerts reach only contacts who started the bot.
-- Automatic SMS needs a paid service (future scope). The free `wa.me` and `sms:` share links are a manual option.
-- **Never message the police automatically.** Provide a one-tap call to 112 and show the nearest police station.
+The webhook secret is derived from the bot token (`sha256`), so there is no extra environment variable. `npm run telegram:webhook -- <APP_URL>` registers it. For local testing without deploying, `npm run telegram:poll` fetches bot messages and feeds them to the same webhook code, and `npm run cron:local` calls the cron endpoint every minute.
+
+### 8.5 Honest limits (state these in the report and demo)
+- A web page **cannot track location or trigger SOS when the phone is locked or the app is in the background**. The trip screen says "Keep ARGUS open during the ride" and keeps the screen awake (Screen Wake Lock API). The missed-ETA alert and the cron check of unanswered prompts cover part of the gap; the tracking page warns when the location is more than 2 minutes old.
+- Opening Google Maps on the same phone pauses tracking (the app warns).
+- Long stops can be normal (traffic, signals); the check only asks, it alerts only if there is no answer.
+- Telegram alerts reach only contacts who pressed Start. Automatic SMS needs a paid service (future scope); `wa.me`/`sms:` links are a manual option.
+- Phone GPS needs HTTPS: on a phone, Ride Mode only works on the deployed site (or `localhost` on a laptop).
+- **Never message the police automatically.** Provide a one-tap call to 112.
 
 ---
 
@@ -339,9 +364,11 @@ Every endpoint except `track` and `telegram/webhook` checks the user's Supabase 
 | Route results | Routes on the map, score cards, Why panel, slider, Start Trip | A |
 | Report unsafe spot | Map pin, category, comment, optional photo | B |
 | Report detail | Photo, comment, Confirm button, status, sample badge | B |
-| Active trip | ETA countdown, Reached Safely, **SOS**, **Call 112** (always visible) | C |
-| Trusted contacts | Add contact, Telegram link status, test message | C |
-| Tracking page (public) | Route and last location, no login | C |
+| Start Ride (`/ride/new`) | Route choice, ride type, vehicle number, driver, plate photo, ETA, contact status, "Keep ARGUS open" | C |
+| Active trip (`/trip/:id`) | Live map, ETA countdown, Reached Safely, Show driver, Open in Google Maps, share link, +15 min, End ride, "Are you OK?" overlay, **SOS** and **Call 112** fixed at the bottom | C |
+| Ride Mode home (`/ride`) | Steps, recent rides; jumps to the ongoing ride | C |
+| Trusted contacts (`/contacts`) | Add contact, WhatsApp/SMS/copy link, Linked status, test message | C |
+| Tracking page (public, `/track/:token`) | Route, live location, ride details, plate photo, alerts, Call 112, no login | C |
 | Safe places map | Filters, markers, detail, add place, rate | D |
 | Rights guide | Topic list, short pages, helpline cards, "what to do if…" | E |
 | Support directory | Nearby police, hospitals, clinics, NGOs on a map and in a list | F |
@@ -364,11 +391,13 @@ argon/  (repo: Argus-)
   api/
     routes.js
     osm.js                 OpenStreetMap tiles from osm_cache (fetches from Overpass if missing)
-    trip/start.js  trip/ping.js  trip/reached.js  trip/cancel.js  trip/track.js
+    trip/[action].js       start | ping | ok | extend | reached | cancel | track (one function)
     sos.js
+    contacts/test.js
     cron/check-trips.js
     telegram/webhook.js
     _lib/supabaseAdmin.js  _lib/telegram.js  _lib/auth.js  _lib/overpass.js
+    _lib/tripActions.js  _lib/alerts.js   (trip actions, Telegram message texts)
   docs/
     ARGUS_HANDBOOK.md      (this file)
     validation.md          (results of section 13)
@@ -378,18 +407,23 @@ argon/  (repo: Argus-)
   scripts/fetchOsm.js      warm the OSM cache for the demo area (npm run osm:prefetch)
   scripts/scoreDemo.js     dev helper: day/night scores for saved routes
   scripts/checkRls.js      security checks against the real database (npm run check:rls)
-  supabase/migrations/001_init.sql
+  scripts/checkRide.js     end-to-end Ride Mode check against the dev server (npm run check:ride)
+  scripts/telegramWebhook.js  register the bot webhook (npm run telegram:webhook -- <APP_URL>)
+  scripts/telegramPoll.js  local dev: receive bot messages without a webhook (npm run telegram:poll)
+  scripts/cronLocal.js     local dev: call the cron endpoint every minute (npm run cron:local)
+  supabase/migrations/001_init.sql  002_ride_mode.sql
   src/
     components/  MapView, RouteCard, WhyPanel, SafetySlider, DepartureTime, AuthForm,
-                 ReportForm, PlaceCard, ContactList, SOSButton, Navbar ...
-    pages/       Login, Register, Home, RouteResults, Report, ReportDetail,
-                 Trip, Track, Contacts, Places, Rights, Support, Admin,
-                 AdminStats, Profile
+                 ReportForm, RideMap, EmergencyBar (SOS + 112), AreYouOk, DriverScreen,
+                 RatingForm, PlaceCard, Navbar ...
+    pages/       Login, Register, Home, Report, ReportDetail, Ride, RideStart, Trip, Track,
+                 Contacts, Places, Rights, Support, Admin, AdminStats, Profile
     lib/         supabase.js, ors.js, nominatim.js, overpass.js (client for /api/osm),
-                 scoring.js, config.js, geo.js, tiles.js, spatial.js, openingHours.js
+                 scoring.js, config.js, geo.js, tiles.js, spatial.js, openingHours.js,
+                 tripMonitor.js (deviation/stop checks, trim, Google Maps link), trips.js, contacts.js
     data/        helplines.json, rights/*.md
-    hooks/       useAuth.jsx, useScoringData.js, useReports.js ...
-  tests/scoring.test.js  tests/openingHours.test.js
+    hooks/       useAuth.jsx, useScoringData.js, useRideSensors.js (GPS, wake lock) ...
+  tests/scoring.test.js  tests/openingHours.test.js  tests/tripMonitor.test.js
   .env.example
   .gitignore     (.env, node_modules, dist, .vercel)
   CLAUDE.md
@@ -407,12 +441,12 @@ argon/  (repo: Argus-)
 | `VITE_TELEGRAM_BOT_USERNAME` | browser | no |
 | `VITE_NOMINATIM_EMAIL` | browser (optional contact email for the Nominatim usage policy) | no |
 | `CRON_SECRET` | api only | **YES** |
-| `APP_BASE_URL` | api (for tracking links) | no |
+| `APP_BASE_URL` | api (for tracking links; e.g. `https://argus.vercel.app`; if empty, the request's own address is used, which is `localhost` in dev) | no |
 
 ---
 
 ## 11. Privacy, safety and ethics
-- Collect location only during an active trip or when the user drops a pin. Show a short privacy note.
+- Collect location only during an active trip or when the user drops a pin. Show a short privacy note. The tracking page stops showing the location as soon as the ride ends.
 - Delete trip data after 7 days, and let users delete their account.
 - Contacts must agree; they can stop messages by blocking the bot.
 - Moderate reports and photos before they appear. No names, phone numbers or faces in reports.
@@ -474,17 +508,19 @@ Each phase ends with: **run → test by hand → explain → commit and push**.
 - [x] `npm run check:rls`: 35 automated security checks against the real database (temporary users, cleaned up afterwards)
 - **Test:** submit a report as a user, approve it as admin, and see it on the heatmap and in scores. A rejected report never appears.
 
-### Phase 5: Trips, contacts, Telegram, SOS (Module C)
-- [ ] Contacts page with a link_code, Telegram deep link, WhatsApp/SMS share and a Linked status
-- [ ] `/api/telegram/webhook`
-- [ ] Start Trip (from route results) with an ETA picker → `/api/trip/start`
-- [ ] Active trip screen: countdown, Reached Safely, Cancel, **SOS**, **Call 112**; location ping every 30 s
-- [ ] Public `/track/:token` page (Realtime, or polling every 15 s)
-- [ ] `/api/sos`
-- [ ] `/api/cron/check-trips` with `CRON_SECRET`, alerting once
-- [ ] "Send test message" button for contacts
-- [ ] **Rate this route** after "Reached safely": 1–5 stars + tags, saved to `route_ratings` with the trip's geometry minus ~300 m at each end; one rating per trip
-- **Note:** Telegram needs a public URL, so the full test may happen after Phase 8.
+### Phase 5: Ride Mode: trips, contacts, Telegram, SOS (Module C)
+- [x] `supabase/migrations/002_ride_mode.sql`: ride columns and monitoring state on `trips`, `contacts.relation`, trips writable only by the api, one ongoing ride per user, private `ride-photos` bucket
+- [ ] Kiran runs `002_ride_mode.sql` in the Supabase SQL editor
+- [x] Contacts page: add contact (name, relation, phone), Telegram deep link with WhatsApp/SMS/copy/share, Linked status (auto-refresh), "Send test message", remove
+- [x] `/api/telegram/webhook` (`/start <code>`, `/stop`, secret header) + `npm run telegram:webhook` / `npm run telegram:poll`
+- [x] "Start Ride Mode" on the planner → Start Ride form: route, ride type (Rapido/Uber/Ola/auto/taxi/walk/other), vehicle number, driver name, number-plate photo, ETA picker → `/api/trip/start` → Telegram message with ride details + live tracking link
+- [x] Active trip screen: live map, ETA countdown, Reached Safely, Show driver (big map), Open in Google Maps (route waypoints), share link, +15 min, End ride, **SOS** and **Call 112** always visible, "Keep ARGUS open" notice + screen wake lock; location ping every 20 s
+- [x] Route deviation (> 300 m from all routes, 2 pings) and long stop (> 5 min away from destination) → "Are you OK?" → alert contacts if no answer in 2 min
+- [x] Public `/track/:token` page (polling every 15 s), no location after the ride ends
+- [x] `/api/sos`; `/api/cron/check-trips` with `CRON_SECRET` (missed ETA once, unanswered checks once, delete trips > 7 days) + `npm run cron:local`
+- [x] **Rate this route** after "Reached safely": stars + tags → `route_ratings` with ~300 m trimmed at each end; one rating per trip
+- [x] `tests/tripMonitor.test.js` (18 tests); `npm run check:rls` now 46 checks; `npm run check:ride` end-to-end ride check
+- **Needs the deployed site (Phase 8):** testing on a phone (GPS needs HTTPS), contacts opening the tracking link on their phones, the Telegram webhook (locally use `npm run telegram:poll`), cron-job.org (locally use `npm run cron:local`).
 - **Test:** link yourself as a contact; start a 2-minute trip; do nothing; get **one** alert. SOS works. The tracking link opens without login.
 
 ### Phase 6: Rights guide, helplines, support directory, safe places (Modules E, F, D)
@@ -507,8 +543,9 @@ Each phase ends with: **run → test by hand → explain → commit and push**.
 ### Phase 8: Deploy
 - [ ] Import the GitHub repo into Vercel; add every environment variable from section 10
 - [ ] Add the Vercel URL in Supabase → Authentication → URL Configuration
-- [ ] Set the Telegram webhook: `https://api.telegram.org/bot<TOKEN>/setWebhook?url=<APP_URL>/api/telegram/webhook`
-- [ ] cron-job.org: call `<APP_URL>/api/cron/check-trips` every 2 minutes with the `CRON_SECRET` header
+- [ ] Set `APP_BASE_URL` in Vercel to the live URL (used in tracking links)
+- [ ] Set the Telegram webhook: `npm run telegram:webhook -- <APP_URL>` (sends the secret header value the webhook checks; `-- --info` shows it)
+- [ ] cron-job.org: call `<APP_URL>/api/cron/check-trips` every 2 minutes with header `x-cron-secret: <CRON_SECRET>`
 - [ ] Finish the Phase 5 tests on the live site
 
 ### Phase 9: Testing, validation, demo
@@ -553,17 +590,17 @@ Use 5 real Bengaluru source and destination pairs, each run for a day and a nigh
 | No confirmations | boost 1 | effect on scores |
 
 ### 13.4 Functional tests
-- A missed check-in alert arrives **exactly once**.
+- A missed check-in alert arrives **exactly once**. Automated (with fast-forwarded time) by `npm run check:ride`: start, pings, deviation and long-stop prompts, 2-minute timeout, missed ETA once, SOS, reached, privacy of the tracking page, rating trim, 7-day deletion.
 - Rejected reports never appear on the map or in scores.
 - The tracking link works without login and shows the last location.
-- RLS: a normal user cannot read other users' trips or approve reports. Automated by `npm run check:rls` (35 checks: profiles, reports, confirmations, moderation, trips, route ratings, sample-data cleanup, storage).
+- RLS: a normal user cannot read other users' trips or approve reports. Automated by `npm run check:rls` (46 checks: profiles, reports, confirmations, moderation, trips (no browser writes, one ongoing ride), contacts (no fake Telegram link), route ratings, sample-data cleanup, report and number-plate photo storage).
 
 ---
 
 ## 14. Limitations and future scope
 
 **Limitations (say these before the guide asks):**
-- No reliable location tracking or SOS when the screen is locked (web limitation).
+- No reliable location tracking or SOS when the screen is locked or ARGUS is in the background (web limitation); the user must keep ARGUS open.
 - The demo uses 40 labelled sample reports; real data needs real users over time.
 - The weights are design assumptions tuned by testing, not validated against crime data.
 - Police patrol schedules aren't public, so only station locations are used.
@@ -591,6 +628,8 @@ Use 5 real Bengaluru source and destination pairs, each run for a day and a nigh
 | Can one bad review ruin a route's score? | No. Ratings are weighted by how much of the route they overlap and by age, and the average is pulled towards neutral, so it takes several consistent ratings to reach the ±10 limit. |
 | Why a PWA and not an Android app? | It fits the time and zero budget. Capacitor is the next phase for background location. |
 | How accurate are the weights? | They're design assumptions tuned by testing; the ablation test shows how much each factor matters. |
+| How does ARGUS know a cab went the wrong way? | Every 20 s the phone sends its location. If it is more than 300 m from **all** suggested routes for two pings in a row, the app asks "Are you OK?"; no answer in 2 minutes alerts the contacts. Two pings and the 300 m margin avoid false alarms from GPS jumps. |
+| What if the phone is switched off or locked? | Pings stop, but the server's cron job still alerts contacts when the ETA passes or an "Are you OK?" goes unanswered, and the tracking page shows how old the last location is. |
 | Why not alert the police automatically? | There's no public integration, and false alerts have consequences, so we offer a one-tap 112 call and the nearest station. |
 | Is user data safe? | Location is collected only during trips, trips are deleted after 7 days, contacts consent, RLS protects every table, and secrets stay server-side. |
 | Why Supabase instead of Firebase? | One free service for auth, a SQL database, file storage and realtime. Firebase Storage now needs a paid plan, and SQL makes admin statistics and CSV export simpler. |

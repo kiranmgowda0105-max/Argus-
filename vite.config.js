@@ -15,7 +15,16 @@ function apiDevServer() {
       server.middlewares.use(async (req, res, next) => {
         if (!req.url.startsWith('/api/')) return next();
         const url = new URL(req.url, 'http://localhost');
-        const file = path.resolve('.' + url.pathname + '.js');
+        let file = path.resolve('.' + url.pathname + '.js');
+        const query = Object.fromEntries(url.searchParams);
+        // Dynamic routes like api/trip/[action].js (same as Vercel): /api/trip/start → action = "start"
+        if (!fs.existsSync(file) && fs.existsSync(path.dirname(file))) {
+          const dyn = fs.readdirSync(path.dirname(file)).find((f) => /^\[\w+\]\.js$/.test(f));
+          if (dyn) {
+            query[dyn.slice(1, -4)] = path.basename(file, '.js');
+            file = path.join(path.dirname(file), dyn);
+          }
+        }
         res.status = (code) => { res.statusCode = code; return res; };
         res.json = (obj) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(obj)); };
         if (!file.startsWith(apiDir + path.sep) || file.includes(`${path.sep}_lib${path.sep}`) || !fs.existsSync(file)) {
@@ -25,7 +34,7 @@ function apiDevServer() {
           let raw = '';
           for await (const chunk of req) raw += chunk;
           req.body = raw ? JSON.parse(raw) : {};
-          req.query = Object.fromEntries(url.searchParams);
+          req.query = query;
           const mod = await server.ssrLoadModule(file);
           await mod.default(req, res);
         } catch (err) {

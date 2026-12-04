@@ -19,7 +19,7 @@ const opts = { auth: { persistSession: false, autoRefreshToken: false } };
 const admin = createClient(URL, SERVICE, opts);
 const stamp = Date.now();
 const PASSWORD = `Chk-${stamp}-${Math.random().toString(36).slice(2)}`;
-const created = { users: [], reports: [], files: [] };
+const created = { users: [], reports: [], files: [], rideFiles: [] };
 let passed = 0, failed = 0;
 
 function check(name, ok, detail = '') {
@@ -106,8 +106,18 @@ async function run() {
   check('A rejected report never appears in the approved list (heatmap/scoring query)', bApproved?.length === 0);
 
   // Trips
-  const { data: trip, error: tripErr } = await A.db.from('trips').insert({ source_name: 'x', dest_name: 'y', eta: new Date(Date.now() + 3600e3).toISOString() }).select('id, share_token').single();
-  check('A user can create their own trip', !tripErr && trip?.share_token?.length === 64, tripErr?.message);
+  const eta = new Date(Date.now() + 3600e3).toISOString();
+  const { error: directTrip } = await A.db.from('trips').insert({ source_name: 'x', dest_name: 'y', eta });
+  check('A user cannot create a trip directly from the browser (only via /api/trip/start)', Boolean(directTrip));
+  // The api creates trips with the service role, like this:
+  const { data: trip, error: tripErr } = await admin.from('trips').insert({ user_id: A.id, source_name: 'x', dest_name: 'y', eta, ride_type: 'auto' }).select('id, share_token').single();
+  check('The server can create a trip with a 64-character tracking token', !tripErr && trip?.share_token?.length === 64, tripErr?.message);
+  const { data: ownTrip } = await A.db.from('trips').select('id, ride_type').eq('id', trip?.id);
+  check('A user can read their own trip', ownTrip?.length === 1);
+  const { error: fakeAlert } = await A.db.from('trips').update({ alert_sent: true, status: 'reached' }).eq('id', trip?.id);
+  check('A user cannot change trip status or alert flags from the browser', Boolean(fakeAlert));
+  const { error: secondTrip } = await admin.from('trips').insert({ user_id: A.id, source_name: 'x', dest_name: 'z', eta });
+  check('Only one ongoing ride per user', secondTrip?.code === '23505', secondTrip?.message);
   const { data: bTrips } = await B.db.from('trips').select('id').eq('id', trip?.id);
   check("A user cannot read someone else's trip", bTrips?.length === 0);
   const { data: cTrips } = await C.db.from('trips').select('id').eq('id', trip?.id);
@@ -129,6 +139,14 @@ async function run() {
   const { error: anonRpc } = await anon.rpc('route_ratings_in_bbox', { p_min_lat: 12.96, p_min_lng: 77.59, p_max_lat: 12.98, p_max_lng: 77.61 });
   check('Logged-out visitors cannot call route_ratings_in_bbox', Boolean(anonRpc));
 
+  // Trusted contacts
+  const { data: contact, error: cErr } = await A.db.from('contacts').insert({ name: 'Amma', relation: 'Mother' }).select('id, link_code').single();
+  check('A user can add a trusted contact (link code generated)', !cErr && contact?.link_code?.length >= 16, cErr?.message);
+  const { error: chatErr } = await A.db.from('contacts').update({ telegram_chat_id: 12345 }).eq('id', contact?.id);
+  check('A user cannot fake a Telegram link (telegram_chat_id is server-only)', Boolean(chatErr));
+  const { data: bContacts } = await B.db.from('contacts').select('id').eq('id', contact?.id);
+  check("A user cannot read someone else's contacts", bContacts?.length === 0);
+
   // Sample-data cleanup function is admin-only
   const { error: delErr } = await B.db.rpc('delete_sample_data');
   check('A normal user cannot delete sample data', Boolean(delErr));
@@ -145,12 +163,26 @@ async function run() {
   check("A user cannot upload into someone else's folder", Boolean(upOther));
   const { error: upType } = await A.db.storage.from('report-photos').upload(`${A.id}/x-${stamp}.txt`, new Blob(['hi'], { type: 'text/plain' }), { contentType: 'text/plain' });
   check('Non-image files are refused', Boolean(upType));
+
+  // Number-plate photos: private bucket
+  const ridePath = `${A.id}/plate-${stamp}.jpg`;
+  const { error: rideUp } = await A.db.storage.from('ride-photos').upload(ridePath, jpeg, { contentType: 'image/jpeg' });
+  if (!rideUp) created.rideFiles.push(ridePath);
+  check('A user can upload a number-plate photo to their own folder', !rideUp, rideUp?.message);
+  const { error: rideOther } = await A.db.storage.from('ride-photos').upload(`${B.id}/plate-${stamp}.jpg`, jpeg, { contentType: 'image/jpeg' });
+  if (!rideOther) created.rideFiles.push(`${B.id}/plate-${stamp}.jpg`);
+  check("A user cannot upload into someone else's ride-photos folder", Boolean(rideOther));
+  const { data: bPhoto } = await B.db.storage.from('ride-photos').download(ridePath);
+  check("Other users cannot download someone's number-plate photo", !bPhoto);
+  const { data: anonPhoto } = await anon.storage.from('ride-photos').download(ridePath);
+  check('Logged-out visitors cannot download number-plate photos', !anonPhoto);
 }
 
 async function cleanup() {
   if (created.files.length) await admin.storage.from('report-photos').remove(created.files);
+  if (created.rideFiles.length) await admin.storage.from('ride-photos').remove(created.rideFiles);
   if (created.reports.length) await admin.from('reports').delete().in('id', created.reports);
-  for (const id of created.users) await admin.auth.admin.deleteUser(id); // cascades profiles, trips, ratings, confirmations
+  for (const id of created.users) await admin.auth.admin.deleteUser(id); // cascades profiles, trips, contacts, ratings, confirmations
 }
 
 try {

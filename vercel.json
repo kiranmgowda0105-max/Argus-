@@ -1,6 +1,7 @@
 {
   "functions": {
-    "api/osm.js": { "maxDuration": 60 }
+    "api/osm.js": { "maxDuration": 60 },
+    "api/cron/check-trips.js": { "maxDuration": 60 }
   },
   "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }]
 }

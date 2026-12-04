@@ -7,6 +7,11 @@ import Register from './pages/Register.jsx';
 import Report from './pages/Report.jsx';
 import ReportDetail from './pages/ReportDetail.jsx';
 import Admin from './pages/Admin.jsx';
+import Contacts from './pages/Contacts.jsx';
+import Ride from './pages/Ride.jsx';
+import RideStart from './pages/RideStart.jsx';
+import Trip from './pages/Trip.jsx';
+import Track from './pages/Track.jsx';
 import { AuthProvider, useAuth } from './hooks/useAuth.jsx';
 import { supabaseConfigured } from './lib/supabase.js';
 
@@ -60,6 +65,11 @@ export default function App() {
             <Route path="/" element={<Protected><Home /></Protected>} />
             <Route path="/report" element={<Protected><Report /></Protected>} />
             <Route path="/reports/:id" element={<Protected><ReportDetail /></Protected>} />
+            <Route path="/contacts" element={<Protected><Contacts /></Protected>} />
+            <Route path="/ride" element={<Protected><Ride /></Protected>} />
+            <Route path="/ride/new" element={<Protected><RideStart /></Protected>} />
+            <Route path="/trip/:id" element={<Protected><Trip /></Protected>} />
+            <Route path="/track/:token" element={<Track />} />
             <Route path="/admin" element={<Protected><AdminOnly><Admin /></AdminOnly></Protected>} />
             <Route path="*" element={<NotFound />} />
           </Routes>

@@ -25,19 +25,20 @@ Browser uses the Supabase anon key (RLS-restricted); `api/` uses the service rol
 
 ## Folder layout
 ```
-api/            routes.js, trip/{start,ping,reached,cancel,track}.js, sos.js,
-                cron/check-trips.js, telegram/webhook.js, _lib/{supabaseAdmin,telegram,auth}.js
+api/            routes.js, osm.js, trip/[action].js (start|ping|ok|extend|reached|cancel|track), sos.js,
+                contacts/test.js, cron/check-trips.js, telegram/webhook.js,
+                _lib/{supabaseAdmin,telegram,auth,overpass,tripActions,alerts}.js   (7 functions; Vercel Hobby max 12)
 docs/           ARGUS_HANDBOOK.md, validation.md
 public/         manifest icons
-scripts/        seedReports.js (40 sample reports, 5 Bengaluru areas)
-supabase/migrations/001_init.sql
-src/components/ MapView, RouteCard, WhyPanel, SafetySlider, ReportForm, PlaceCard, ContactList, SOSButton, Navbar…
-src/pages/      Login, Register, Home, RouteResults, Report, ReportDetail, Trip, Track, Contacts,
+scripts/        seedReports.js, sampleData.js, fetchOsm.js, checkRls.js, checkRide.js, telegramWebhook.js, telegramPoll.js, cronLocal.js
+supabase/migrations/001_init.sql, 002_ride_mode.sql
+src/components/ MapView, RouteCard, WhyPanel, SafetySlider, ReportForm, RideMap, EmergencyBar, AreYouOk, DriverScreen, RatingForm, Navbar…
+src/pages/      Login, Register, Home, Report, ReportDetail, Ride, RideStart, Trip, Track, Contacts,
                 Places, Rights, Support, Admin, AdminStats, Profile
-src/lib/        supabase.js, ors.js, nominatim.js, overpass.js, scoring.js, config.js, geo.js
+src/lib/        supabase.js, ors.js, nominatim.js, overpass.js, scoring.js, config.js, geo.js, tripMonitor.js, trips.js, contacts.js
 src/data/       helplines.json, rights/*.md
-src/hooks/      useAuth.js, useReports.js…
-tests/          scoring.test.js
+src/hooks/      useAuth.jsx, useScoringData.js, useRideSensors.js…
+tests/          scoring.test.js, openingHours.test.js, tripMonitor.test.js
 ```
 
 ## Scoring constants (`src/lib/config.js`) — weighted spatial risk model, not ML
@@ -58,6 +59,8 @@ tests/          scoring.test.js
 
 Only **approved** reports count. Edge cases: one ORS route → retry with detour via-point, else "no alternative route found"; no reports → "Not enough community data here"; route < 300 m → check start/end only; OSM not loaded → score without env bonuses (daylight still applies) + notice.
 
+Ride Mode (`TRIP` in config.js, logic in `src/lib/tripMonitor.js`, evaluated server-side on each ping): ping every 20 s (10 s after SOS) · deviation = > 300 m from ALL suggested routes for 2 pings (fixes > 150 m accuracy ignored; 5 min snooze after "I'm OK") · long stop = within 75 m for > 5 min and > 300 m from destination · "Are you OK?" unanswered 2 min → alert once (ping or cron) · missed ETA → cron alerts once (conditional update) · trips written only by the api (service role); one ongoing ride per user · rating geometry trimmed 300 m each end · Google Maps link = destination + 3 waypoints farthest from other routes · tracking page hides location after the ride ends.
+
 OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (types police/hospital/clinic/ngo/activity/road), weekly refresh. Overpass is unreliable: 3 servers, client backoff 5 s/15 s/45 s/2 min, `npm run osm:prefetch` to warm.
 
 ## Env vars (names only)
@@ -66,10 +69,12 @@ OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (type
 ## Commands
 - `npm run dev` — app at http://localhost:5173. A small plugin in `vite.config.js` also runs the `api/*.js` handlers locally (reads server vars from `.env`), so no Vercel CLI is needed in dev. Files under `api/_lib/` are never exposed as routes.
 - `npm run build` — production build to `dist/`.
-- `npm test` — Vitest (`tests/scoring.test.js`, `tests/openingHours.test.js`).
+- `npm test` — Vitest (`tests/scoring.test.js`, `tests/openingHours.test.js`, `tests/tripMonitor.test.js`).
 - `npm run seed` / `npm run seed:clear` — insert (after clearing) / delete all sample data (service role, reads `.env`). SQL alternative: `select public.delete_sample_data();`
 - `npm run osm:prefetch` — warm `osm_cache` for the demo area with retry/backoff.
-- `npm run check:rls` — 35 security checks (RLS, grants, triggers, storage) with temporary users; cleans up after itself. Run after any SQL change.
+- `npm run check:ride` — end-to-end Ride Mode check against the running dev server (temporary user, fast-forwards time in the DB, cleans up).
+- `npm run telegram:webhook -- <https URL>` (or `-- --info` / `-- --delete`) — register the bot webhook with its secret header (secret = sha256 of the bot token). `npm run telegram:poll` — local dev: receive bot messages without a webhook. `npm run cron:local` — call the cron endpoint every minute.
+- `npm run check:rls` — 46 security checks (RLS, grants, triggers, storage) with temporary users; cleans up after itself. Run after any SQL change.
 - `node scripts/scoreDemo.js <routes.json>` — dev helper: scores saved ORS routes day vs night with the sample data.
 - Supabase keys in `.env` are the new format (`sb_publishable_…` browser, `sb_secret_…` server); supabase-js accepts them under the existing variable names.
 - ORS base URL is now `https://api.heigit.org/openrouteservice/v2/...` (old `api.openrouteservice.org` returns 410 since 2026-11-24; same key works).
@@ -79,4 +84,5 @@ OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (type
 - Phase 1 (setup, map, search, routes): done, pushed.
 - Phase 2 (scoring engine, Why panel, slider, departure time): done, pushed.
 - Phase 3 (Supabase schema + RLS, auth, seed/clear sample data, OSM environment bonuses, route_ratings): done, pushed. SQL applied, seeded, Kiran is admin. Route-rating form is a Phase 5 task.
-- Phase 4 (report form + photo, report detail + confirm, admin queue, heatmap, bottom nav, check:rls): built.
+- Phase 4 (report form + photo, report detail + confirm, admin queue, heatmap, bottom nav, check:rls): done, pushed.
+- Phase 5 (Ride Mode: contacts + Telegram, start ride, live tracking, deviation/stop checks, SOS, cron, rating): built. Needs `002_ride_mode.sql` applied.

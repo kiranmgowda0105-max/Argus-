@@ -13,11 +13,14 @@ export default function BottomNav() {
     if (isAdmin) countPendingReports().then(setPending);
   }, [isAdmin, location.pathname]);
 
-  if (!user) return null;
+  // Hidden on the public tracking page and on the active ride screen (which has its own SOS / Call 112 bar).
+  if (!user || /^\/(track|trip)\//.test(location.pathname)) return null;
   const tabs = [
     { to: '/', label: 'Plan route', icon: '🧭', end: true },
+    { to: '/ride', label: 'Ride', icon: '🛡️' },
+    { to: '/contacts', label: 'Contacts', icon: '👪' },
     { to: '/report', label: 'Report', icon: '📍' },
-    ...(isAdmin ? [{ to: '/admin', label: 'Admin', icon: '🛡️', badge: pending }] : []),
+    ...(isAdmin ? [{ to: '/admin', label: 'Admin', icon: '🗂️', badge: pending }] : []),
   ];
   return (
     <nav

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import MapView, { ROUTE_COLORS } from '../components/MapView.jsx';
 import RouteCard from '../components/RouteCard.jsx';
 import WhyPanel from '../components/WhyPanel.jsx';
@@ -10,6 +11,7 @@ import { scoreRoute, recommend, prepareContext } from '../lib/scoring.js';
 import { DEFAULT_SAFETY_WEIGHT, SCORE_DISCLAIMER } from '../lib/config.js';
 import { useScoringData } from '../hooks/useScoringData.js';
 import { fetchApprovedReports, heatPoints } from '../lib/reports.js';
+import { saveDraft } from '../lib/trips.js';
 
 const EMPTY = { text: '', options: [], selected: null };
 const PROFILES = [
@@ -67,6 +69,7 @@ function PlaceField({ label, placeholder, field, onChange, onPick }) {
 }
 
 export default function Home() {
+  const navigate = useNavigate();
   const [from, setFrom] = useState(EMPTY);
   const [to, setTo] = useState(EMPTY);
   const [profile, setProfile] = useState('foot-walking');
@@ -174,6 +177,20 @@ export default function Home() {
     if (from.selected && to.selected) loadRoutes(from.selected, to.selected, p);
   }
 
+  // Hand the chosen route (and the alternatives, for deviation checks) to the Start Ride form.
+  function startRide() {
+    const draft = {
+      from: { name: from.selected.name, lat: from.selected.lat, lng: from.selected.lng },
+      to: { name: to.selected.name, lat: to.selected.lat, lng: to.selected.lng },
+      profile,
+      selectedId,
+      recommendedId: rec.recommendedId,
+      routes: scored.map((r) => ({ id: r.id, coordinates: r.coordinates, distanceKm: r.distanceKm, durationMin: r.durationMin, score: r.safety.score })),
+    };
+    saveDraft(draft);
+    navigate('/ride/new', { state: { draft } });
+  }
+
   const busy = status !== 'idle';
   const selectedIndex = scored.findIndex((r) => r.id === selectedId);
   const selected = scored[selectedIndex];
@@ -253,6 +270,12 @@ export default function Home() {
                 />
               ))}
             </div>
+
+            {selected && from.selected && to.selected && (
+              <button type="button" onClick={startRide} className="h-14 w-full rounded-xl bg-green-700 text-lg font-bold text-white shadow">
+                🛡️ Start Ride Mode on Route {selectedIndex + 1}
+              </button>
+            )}
 
             {scored.length > 1 && (
               <SafetySlider
