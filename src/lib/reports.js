@@ -139,3 +139,12 @@ export async function setReportStatus(id, status) {
   if (!data?.length) throw new Error('Not allowed: only admins can moderate reports.');
   return data[0];
 }
+
+// Every report the admin can see (all statuses), for statistics and CSV export.
+export async function fetchAllReportsForAdmin({ includeSample = false } = {}) {
+  let q = supabase.from('reports').select(COLUMNS).order('created_at', { ascending: false }).limit(10000);
+  if (!includeSample) q = q.eq('is_sample', false);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return data;
+}

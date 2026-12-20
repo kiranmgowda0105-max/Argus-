@@ -130,3 +130,25 @@ export const TRIP = {
   maxEtaMin: 12 * 60,
   maxContacts: 5,
 };
+
+// Admin statistics (Phase 7): a report counts for the nearest of these areas within
+// AREA_RADIUS_KM, otherwise "Other". Centres are approximate.
+export const AREA_RADIUS_KM = 3;
+export const AREAS = [
+  { name: 'Majestic', lat: 12.9767, lng: 77.5713 },
+  { name: 'MG Road', lat: 12.9756, lng: 77.6066 },
+  { name: 'Indiranagar', lat: 12.9719, lng: 77.6412 },
+  { name: 'Koramangala', lat: 12.9352, lng: 77.6245 },
+  { name: 'Jayanagar', lat: 12.9299, lng: 77.5826 },
+  { name: 'BTM Layout', lat: 12.9166, lng: 77.6101 },
+  { name: 'HSR Layout', lat: 12.9121, lng: 77.6446 },
+  { name: 'Electronic City', lat: 12.8452, lng: 77.6602 },
+  { name: 'Whitefield', lat: 12.9698, lng: 77.7500 },
+  { name: 'Marathahalli', lat: 12.9591, lng: 77.6974 },
+  { name: 'Hebbal', lat: 13.0358, lng: 77.5970 },
+  { name: 'Yelahanka', lat: 13.1007, lng: 77.5963 },
+  { name: 'Malleshwaram', lat: 13.0035, lng: 77.5709 },
+  { name: 'Rajajinagar', lat: 12.9901, lng: 77.5525 },
+  { name: 'Banashankari', lat: 12.9255, lng: 77.5468 },
+  { name: 'JP Nagar', lat: 12.9063, lng: 77.5857 },
+];

@@ -50,6 +50,9 @@ export default function Register() {
       <p className="mt-4 text-center text-sm">
         Already have an account? <Link to="/login" className="font-semibold text-indigo-700">Log in</Link>
       </p>
+      <p className="mt-2 text-center text-xs text-slate-500">
+        By creating an account you agree to how we handle data in our <Link to="/privacy" className="underline">privacy note</Link>.
+      </p>
     </AuthCard>
   );
 }

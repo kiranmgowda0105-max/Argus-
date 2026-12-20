@@ -26,8 +26,8 @@ Browser uses the Supabase anon key (RLS-restricted); `api/` uses the service rol
 ## Folder layout
 ```
 api/            routes.js, osm.js, trip/[action].js (start|ping|ok|extend|reached|cancel|track), sos.js,
-                contacts/test.js, cron/check-trips.js, telegram/webhook.js,
-                _lib/{supabaseAdmin,telegram,auth,overpass,tripActions,alerts}.js   (7 functions; Vercel Hobby max 12)
+                contacts/test.js, cron/check-trips.js, telegram/webhook.js, account/delete.js,
+                _lib/{supabaseAdmin,telegram,auth,overpass,tripActions,alerts}.js   (8 functions; Vercel Hobby max 12)
 docs/           ARGUS_HANDBOOK.md, validation.md
 public/         manifest icons
 scripts/        seedReports.js, sampleData.js, fetchOsm.js, checkRls.js, checkRide.js, telegramWebhook.js, telegramPoll.js, cronLocal.js
@@ -73,6 +73,7 @@ OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (type
 - `npm test` — Vitest (`tests/scoring.test.js`, `tests/openingHours.test.js`, `tests/tripMonitor.test.js`, `tests/helpContent.test.js`).
 - `npm run seed` / `npm run seed:clear` — insert (after clearing) / delete all sample data (service role, reads `.env`). SQL alternative: `select public.delete_sample_data();`
 - `npm run osm:prefetch` — warm `osm_cache` for the demo area with retry/backoff.
+- `npm run check:account` — end-to-end delete-account check against the running dev server (17 checks, temporary users).
 - `npm run check:ride` — end-to-end Ride Mode check against the running dev server (temporary user, fast-forwards time in the DB, cleans up).
 - `npm run telegram:webhook -- <https URL>` (add `--print` to get the browser URL; or `-- --info` / `-- --delete`) — register the bot webhook with its secret header (secret = sha256 of the bot token). `npm run telegram:poll` — local dev: receive bot messages without a webhook. `npm run cron:local` — call the cron endpoint every minute.
 - `npm run check:rls` — 65 security checks (RLS, grants, triggers, storage) with temporary users; cleans up after itself. Run after any SQL change.
@@ -88,4 +89,5 @@ OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (type
 - Phase 4 (report form + photo, report detail + confirm, admin queue, heatmap, bottom nav, check:rls): done, pushed.
 - Phase 5 (Ride Mode: contacts + Telegram, start ride, live tracking, deviation/stop checks, SOS, cron, rating): done, pushed. `002_ride_mode.sql` applied.
 - Phase 6 (Help tab: helplines, rights, what-to-do, support directory, safe places + `003_places.sql`): done, pushed. 003 applied, sample places seeded, check:rls 65/65. Kiran still to verify every number/legal claim against official sources. Help pages are public (no login); Support/Places need login. Bottom nav: Plan route · Ride · Report · Help · Admin (Contacts moved under Help/Ride).
-- **Order changed:** PWA (from Phase 7) + deploy (Phase 8) done before Phase 6. Code ready and pushed; Kiran does Vercel/Supabase/Telegram/cron-job.org steps A–F in handbook Phase 8, then live checklist G. Checklist G paused at G3 (G3–G13 still to test live). Next: rest of Phase 7, then Phase 9.
+- Phase 7 rest (admin stats + CSV at /admin/stats, places queue tab, /privacy, /profile + delete account, lazy-loaded pages): done, pushed. No SQL changes. Mobile check: public pages verified at 375 px; logged-in pages checked by Kiran.
+- **Order changed:** PWA (from Phase 7) + deploy (Phase 8) done before Phase 6. Code ready and pushed; Kiran does Vercel/Supabase/Telegram/cron-job.org steps A–F in handbook Phase 8, then live checklist G. Checklist G paused at G3 (G3–G13 still to test live). Next: Phase 9 (then optional Phase 10: free Android APK with Capacitor).

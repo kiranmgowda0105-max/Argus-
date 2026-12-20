@@ -534,12 +534,12 @@ Each phase ends with: **run → test by hand → explain → commit and push**.
 - **Kiran:** verify every number and legal statement against official sources.
 
 ### Phase 7: Admin statistics, PWA, polish (Modules G, H)
-- [ ] Admin statistics with Chart.js: reports by category, by area and by week
-- [ ] CSV export of reports
-- [ ] Places approval queue in the admin panel
+- [x] Admin statistics with Chart.js: reports by category, by area and by week
+- [x] CSV export of reports
+- [x] Places approval queue in the admin panel
 - [x] PWA: manifest, icons, installable (vite-plugin-pwa), update prompt (done early, with Phase 8)
-- [ ] Privacy note, score disclaimer, delete account, automatic deletion of trips older than 7 days (in the cron job)
-- [ ] Mobile layout check on every page
+- [x] Privacy note, score disclaimer, delete account, automatic deletion of trips older than 7 days (in the cron job)
+- [x] Mobile layout check on every page
 - [ ] (Stretch) Kannada language switch
 
 ### Phase 8: Deploy (done before Phase 6)

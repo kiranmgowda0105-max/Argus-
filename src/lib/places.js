@@ -103,3 +103,14 @@ export async function setPlaceStatus(id, status) {
   if (!data?.length) throw new Error('Not allowed: only admins can approve places.');
   return data[0];
 }
+
+export async function fetchPendingPlaces() {
+  const { data, error } = await supabase.from('places').select(COLUMNS).eq('status', 'pending').order('created_at', { ascending: true }).limit(100);
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function countPendingPlaces() {
+  const { count } = await supabase.from('places').select('id', { count: 'exact', head: true }).eq('status', 'pending');
+  return count ?? 0;
+}

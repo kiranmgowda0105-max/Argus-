@@ -1,27 +1,52 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
 import BottomNav from './components/BottomNav.jsx';
 import UpdatePrompt from './components/UpdatePrompt.jsx';
-import Home from './pages/Home.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
-import Report from './pages/Report.jsx';
-import ReportDetail from './pages/ReportDetail.jsx';
-import Admin from './pages/Admin.jsx';
-import Contacts from './pages/Contacts.jsx';
-import Ride from './pages/Ride.jsx';
-import RideStart from './pages/RideStart.jsx';
-import Trip from './pages/Trip.jsx';
-import Track from './pages/Track.jsx';
 import Help from './pages/Help.jsx';
 import Helplines from './pages/Helplines.jsx';
-import Rights from './pages/Rights.jsx';
-import WhatToDo from './pages/WhatToDo.jsx';
-import Support from './pages/Support.jsx';
-import Places from './pages/Places.jsx';
-import PlaceDetail from './pages/PlaceDetail.jsx';
 import { AuthProvider, useAuth } from './hooks/useAuth.jsx';
 import { supabaseConfigured } from './lib/supabase.js';
+
+// Pages load only when first opened (smaller first download on mobile data). Login, Register and
+// the Help/Helplines pages stay in the main file so they open instantly, even on a bad connection.
+// If a new version was deployed while the app was open, an old page file may be gone: reload once.
+function lazyPage(load) {
+  return lazy(() =>
+    load()
+      .then((mod) => {
+        sessionStorage.removeItem('argus-chunk-reload');
+        return mod;
+      })
+      .catch((err) => {
+      if (!sessionStorage.getItem('argus-chunk-reload')) {
+        sessionStorage.setItem('argus-chunk-reload', '1');
+        window.location.reload();
+        return new Promise(() => {});
+      }
+      throw err;
+    })
+  );
+}
+const Home = lazyPage(() => import('./pages/Home.jsx'));
+const Report = lazyPage(() => import('./pages/Report.jsx'));
+const ReportDetail = lazyPage(() => import('./pages/ReportDetail.jsx'));
+const Admin = lazyPage(() => import('./pages/Admin.jsx'));
+const Contacts = lazyPage(() => import('./pages/Contacts.jsx'));
+const Ride = lazyPage(() => import('./pages/Ride.jsx'));
+const RideStart = lazyPage(() => import('./pages/RideStart.jsx'));
+const Trip = lazyPage(() => import('./pages/Trip.jsx'));
+const Track = lazyPage(() => import('./pages/Track.jsx'));
+const Rights = lazyPage(() => import('./pages/Rights.jsx'));
+const WhatToDo = lazyPage(() => import('./pages/WhatToDo.jsx'));
+const Support = lazyPage(() => import('./pages/Support.jsx'));
+const Places = lazyPage(() => import('./pages/Places.jsx'));
+const PlaceDetail = lazyPage(() => import('./pages/PlaceDetail.jsx'));
+const AdminStats = lazyPage(() => import('./pages/AdminStats.jsx'));
+const Profile = lazyPage(() => import('./pages/Profile.jsx'));
+const Privacy = lazyPage(() => import('./pages/Privacy.jsx'));
 
 function NotFound() {
   return (
@@ -67,6 +92,7 @@ export default function App() {
       <div className="flex h-full flex-col">
         <Navbar />
         <main className="min-h-0 flex-1">
+          <Suspense fallback={<p className="p-6 text-slate-500">Loading…</p>}>
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
@@ -89,8 +115,12 @@ export default function App() {
             <Route path="/places" element={<Protected><Places /></Protected>} />
             <Route path="/places/:id" element={<Protected><PlaceDetail /></Protected>} />
             <Route path="/admin" element={<Protected><AdminOnly><Admin /></AdminOnly></Protected>} />
+            <Route path="/admin/stats" element={<Protected><AdminOnly><AdminStats /></AdminOnly></Protected>} />
+            <Route path="/profile" element={<Protected><Profile /></Protected>} />
+            <Route path="/privacy" element={<Privacy />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
+          </Suspense>
         </main>
         <BottomNav />
         <UpdatePrompt />

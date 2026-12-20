@@ -16,6 +16,7 @@
     "telegram:poll": "node --env-file=.env scripts/telegramPoll.js",
     "cron:local": "node --env-file=.env scripts/cronLocal.js",
     "check:ride": "node --env-file=.env scripts/checkRide.js",
+    "check:account": "node --env-file=.env scripts/checkAccount.js",
     "icons": "pwa-assets-generator"
   },
   "dependencies": {
@@ -25,9 +26,11 @@
     "@turf/helpers": "^7.4.0",
     "@turf/length": "^7.4.0",
     "@turf/point-to-line-distance": "^7.4.0",
+    "chart.js": "^4.6.3",
     "leaflet": "^1.9.4",
     "leaflet.heat": "^1.0.1",
     "react": "^19.3.1",
+    "react-chartjs-2": "^6.0.2",
     "react-dom": "^19.3.1",
     "react-leaflet": "^5.0.0",
     "react-router-dom": "^7.18.7"

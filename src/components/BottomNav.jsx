@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { countPendingReports } from '../lib/reports.js';
+import { countPendingPlaces } from '../lib/places.js';
 
 // Bottom tab bar: big tap targets, always reachable with one thumb on a phone.
 export default function BottomNav() {
@@ -10,7 +11,7 @@ export default function BottomNav() {
   const [pending, setPending] = useState(0);
 
   useEffect(() => {
-    if (isAdmin) countPendingReports().then(setPending);
+    if (isAdmin) Promise.all([countPendingReports(), countPendingPlaces()]).then(([r, p]) => setPending(r + p));
   }, [isAdmin, location.pathname]);
 
   // Hidden on the public tracking page and on the active ride screen (which has its own SOS / Call 112 bar).

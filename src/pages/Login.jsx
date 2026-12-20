@@ -27,6 +27,7 @@ export default function Login() {
 
   return (
     <AuthCard title="Log in">
+      {location.state?.deleted && <p className="mb-4 rounded-xl bg-green-50 p-3 text-sm text-green-900">Your account was deleted. Thank you for using ARGUS.</p>}
       <form onSubmit={handleSubmit} className="space-y-4">
         <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
