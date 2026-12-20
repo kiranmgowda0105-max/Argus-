@@ -1,0 +1,82 @@
+{
+  "flows": [
+    {
+      "id": "followed",
+      "title": "Someone is following me",
+      "steps": [
+        "If you are in danger right now, call 112. You can also press your phone's power button quickly several times if emergency SOS is set up.",
+        "Walk towards people and light: a busy shop, petrol bunk, metro station, hospital or police station. Don't go home if they are still behind you.",
+        "Go inside and tell staff or a security guard you are being followed. Ask them to stay with you.",
+        "Call or message someone you trust and tell them exactly where you are.",
+        "If you can do it safely, note what the person looks like and any vehicle number."
+      ],
+      "actions": [
+        { "type": "call", "number": "112", "label": "Call 112" },
+        { "type": "link", "to": "/support", "label": "Police & hospitals near me" }
+      ]
+    },
+    {
+      "id": "ride",
+      "title": "I feel unsafe in a cab or auto",
+      "steps": [
+        "If you are in danger, call 112.",
+        "Share your live trip. In ARGUS, Ride Mode sends your trusted contacts a live tracking link and the vehicle number.",
+        "Use the in-app SOS or safety button of the cab app too. Those alert the company and your contacts.",
+        "Ask the driver to stop at a busy, well-lit place and get out if you feel unsafe.",
+        "Afterwards you can file a complaint with the cab company and an FIR (a Zero FIR works at any police station)."
+      ],
+      "actions": [
+        { "type": "call", "number": "112", "label": "Call 112" },
+        { "type": "link", "to": "/ride", "label": "Start Ride Mode" },
+        { "type": "link", "to": "/help/rights/zero-fir", "label": "Zero FIR" }
+      ]
+    },
+    {
+      "id": "online",
+      "title": "I'm being harassed online",
+      "steps": [
+        "Don't reply and don't delete anything.",
+        "Take screenshots showing the profile name, link, date and time.",
+        "Block and report the account on the app or website.",
+        "File a complaint at cybercrime.gov.in (there is a section for crimes against women). For money fraud call 1930 straight away.",
+        "Talk to someone you trust, or call the NCW helpline 14490."
+      ],
+      "actions": [
+        { "type": "url", "href": "https://cybercrime.gov.in/", "label": "Open cybercrime.gov.in" },
+        { "type": "call", "number": "1930", "label": "Call 1930" },
+        { "type": "link", "to": "/help/rights/cyber-harassment", "label": "Your rights online" }
+      ]
+    },
+    {
+      "id": "fir-refused",
+      "title": "The police won't register my FIR",
+      "steps": [
+        "Stay calm and ask again politely, saying the offence is cognizable and the police must record it under BNSS section 173.",
+        "Ask for the name of the officer who refused.",
+        "Send your complaint in writing (or by post) to the Deputy Commissioner of Police for the area.",
+        "You can also apply to a Magistrate, who can order an investigation.",
+        "Get free legal help from NALSA on 15100."
+      ],
+      "actions": [
+        { "type": "call", "number": "15100", "label": "Call 15100 (legal aid)" },
+        { "type": "link", "to": "/help/rights/fir", "label": "Your FIR rights" }
+      ]
+    },
+    {
+      "id": "work",
+      "title": "I'm harassed at work",
+      "steps": [
+        "Write down what happened: dates, times, places, what was said or done, and who saw it.",
+        "Save messages and emails.",
+        "Give a written complaint to your workplace's Internal Committee within 3 months. If there is no committee, go to the district Local Committee.",
+        "You can also complain online on SHe-Box, and file an FIR if it is also a crime.",
+        "Talk to someone: Women Helpline 181."
+      ],
+      "actions": [
+        { "type": "link", "to": "/help/rights/posh", "label": "POSH rights" },
+        { "type": "url", "href": "https://shebox.wcd.gov.in/", "label": "Open SHe-Box" },
+        { "type": "call", "number": "181", "label": "Call 181" }
+      ]
+    }
+  ]
+}

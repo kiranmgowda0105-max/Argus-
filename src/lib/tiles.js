@@ -47,3 +47,12 @@ export function routesBBox(routes, padDeg = 0.002) {
   }
   return { minLat: minLat - padDeg, minLng: minLng - padDeg, maxLat: maxLat + padDeg, maxLng: maxLng + padDeg };
 }
+
+// Tiles covering a circle of about `radiusKm` around one point (for the Support directory).
+export function tilesAround(lat, lng, radiusKm = 3) {
+  const dLat = radiusKm / 111;
+  const dLng = radiusKm / (111 * Math.cos((lat * Math.PI) / 180));
+  const keys = new Set();
+  for (const a of [-dLat, 0, dLat]) for (const b of [-dLng, 0, dLng]) keys.add(tileKey(lat + a, lng + b));
+  return [...keys].sort();
+}

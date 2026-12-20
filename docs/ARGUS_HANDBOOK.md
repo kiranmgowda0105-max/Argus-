@@ -526,11 +526,11 @@ Each phase ends with: **run → test by hand → explain → commit and push**.
 - **Test:** link yourself as a contact; start a 2-minute trip; do nothing; get **one** alert. SOS works. The tracking link opens without login.
 
 ### Phase 6: Rights guide, helplines, support directory, safe places (Modules E, F, D)
-- [ ] `helplines.json` and a Helplines page with tap-to-call
-- [ ] Rights pages (FIR, Zero FIR, POSH, cyber harassment) with official links, current 2024 law names and a disclaimer
-- [ ] "What to do if…" short step flows (for example: being followed, online harassment)
-- [ ] Support directory: police, hospitals, clinics and NGOs from the Overpass cache, on a map and in a list
-- [ ] Safe places: add a place, rate it 1–5 (one rating per user), filter by type, admin approval
+- [x] `helplines.json` and a Helplines page with tap-to-call
+- [x] Rights pages (FIR, Zero FIR, POSH, cyber harassment) with official links, current 2024 law names and a disclaimer
+- [x] "What to do if…" short step flows (for example: being followed, online harassment)
+- [x] Support directory: police, hospitals, clinics and NGOs from the Overpass cache, on a map and in a list
+- [x] Safe places: add a place, rate it 1–5 (one rating per user), filter by type, admin approval
 - **Kiran:** verify every number and legal statement against official sources.
 
 ### Phase 7: Admin statistics, PWA, polish (Modules G, H)

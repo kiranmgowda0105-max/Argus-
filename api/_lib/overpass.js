@@ -1,5 +1,5 @@
 // Fetch one map tile of OpenStreetMap data from the Overpass API and sort it into cache types:
-//   police, hospital, clinic, ngo : [{ id, name, lat, lng }]
+//   police, hospital, clinic, ngo : [{ id, name, lat, lng, phone?, addr? }]
 //   activity                      : [{ id, lat, lng, oh? }]   (shops, eateries, stations…; oh = opening_hours)
 //   road                          : [{ id, main, lit?, c: [[lng, lat], ...] }]  (main roads + lit=yes roads)
 // Overpass is a free, often busy service: try several public servers, each with a timeout.
@@ -44,6 +44,16 @@ function centre(el) {
   return { lat: r5(g.reduce((s, p) => s + p.lat, 0) / g.length), lng: r5(g.reduce((s, p) => s + p.lon, 0) / g.length) };
 }
 
+// First phone number and a short address from OSM tags (only the fields that exist).
+export function contactInfo(t) {
+  const out = {};
+  const phone = String(t.phone || t['contact:phone'] || t['contact:mobile'] || '').split(/[;,]/)[0].trim();
+  if (/^[+0-9][0-9 ()-]{5,24}$/.test(phone)) out.phone = phone;
+  const addr = [t['addr:housenumber'], t['addr:street'], t['addr:suburb'] || t['addr:city']].filter(Boolean).join(', ');
+  if (addr) out.addr = addr.slice(0, 120);
+  return out;
+}
+
 export function classify(elements) {
   const out = Object.fromEntries(CACHE_TYPES.map((t) => [t, []]));
   for (const el of elements) {
@@ -59,10 +69,11 @@ export function classify(elements) {
     }
     const pos = centre(el);
     if (!pos) continue;
-    if (t.amenity === 'police') out.police.push({ id, name: name || 'Police station', ...pos });
-    if (t.amenity === 'hospital') out.hospital.push({ id, name: name || 'Hospital', ...pos });
-    if (t.amenity === 'clinic' || t.amenity === 'doctors') out.clinic.push({ id, name: name || 'Clinic', ...pos });
-    if (t.office === 'ngo' || t.amenity === 'social_facility') out.ngo.push({ id, name: name || 'Support organisation', ...pos });
+    const info = contactInfo(t); // phone / address, shown in the Support directory
+    if (t.amenity === 'police') out.police.push({ id, name: name || 'Police station', ...pos, ...info });
+    if (t.amenity === 'hospital') out.hospital.push({ id, name: name || 'Hospital', ...pos, ...info });
+    if (t.amenity === 'clinic' || t.amenity === 'doctors') out.clinic.push({ id, name: name || 'Clinic', ...pos, ...info });
+    if (t.office === 'ngo' || t.amenity === 'social_facility') out.ngo.push({ id, name: name || 'Support organisation', ...pos, ...info });
 
     const active =
       el.type === 'node' &&

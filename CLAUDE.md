@@ -31,14 +31,14 @@ api/            routes.js, osm.js, trip/[action].js (start|ping|ok|extend|reache
 docs/           ARGUS_HANDBOOK.md, validation.md
 public/         manifest icons
 scripts/        seedReports.js, sampleData.js, fetchOsm.js, checkRls.js, checkRide.js, telegramWebhook.js, telegramPoll.js, cronLocal.js
-supabase/migrations/001_init.sql, 002_ride_mode.sql
+supabase/migrations/001_init.sql, 002_ride_mode.sql, 003_places.sql
 src/components/ MapView, RouteCard, WhyPanel, SafetySlider, ReportForm, RideMap, EmergencyBar, AreYouOk, DriverScreen, RatingForm, Navbar…
 src/pages/      Login, Register, Home, Report, ReportDetail, Ride, RideStart, Trip, Track, Contacts,
                 Places, Rights, Support, Admin, AdminStats, Profile
 src/lib/        supabase.js, ors.js, nominatim.js, overpass.js, scoring.js, config.js, geo.js, tripMonitor.js, trips.js, contacts.js
-src/data/       helplines.json, rights/*.md
+src/data/       helplines.json, whatToDo.json, rights/*.md (fir, zero-fir, posh, cyber-harassment)
 src/hooks/      useAuth.jsx, useScoringData.js, useRideSensors.js…
-tests/          scoring.test.js, openingHours.test.js, tripMonitor.test.js
+tests/          scoring.test.js, openingHours.test.js, tripMonitor.test.js, helpContent.test.js
 ```
 
 ## Scoring constants (`src/lib/config.js`) — weighted spatial risk model, not ML
@@ -70,12 +70,12 @@ OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (type
 - `npm run dev` — app at http://localhost:5173. A small plugin in `vite.config.js` also runs the `api/*.js` handlers locally (reads server vars from `.env`), so no Vercel CLI is needed in dev. Files under `api/_lib/` are never exposed as routes.
 - `npm run build` — production build to `dist/` (+ `sw.js`, `manifest.webmanifest`).
 - PWA: vite-plugin-pwa, `registerType: 'prompt'` (UpdatePrompt.jsx; autoUpdate would reload mid-ride), SW only in production, precache only own build files, no runtime caching (never cache `/api` or Supabase). Icons from `public/icon.svg` via `npm run icons`.
-- `npm test` — Vitest (`tests/scoring.test.js`, `tests/openingHours.test.js`, `tests/tripMonitor.test.js`).
+- `npm test` — Vitest (`tests/scoring.test.js`, `tests/openingHours.test.js`, `tests/tripMonitor.test.js`, `tests/helpContent.test.js`).
 - `npm run seed` / `npm run seed:clear` — insert (after clearing) / delete all sample data (service role, reads `.env`). SQL alternative: `select public.delete_sample_data();`
 - `npm run osm:prefetch` — warm `osm_cache` for the demo area with retry/backoff.
 - `npm run check:ride` — end-to-end Ride Mode check against the running dev server (temporary user, fast-forwards time in the DB, cleans up).
 - `npm run telegram:webhook -- <https URL>` (add `--print` to get the browser URL; or `-- --info` / `-- --delete`) — register the bot webhook with its secret header (secret = sha256 of the bot token). `npm run telegram:poll` — local dev: receive bot messages without a webhook. `npm run cron:local` — call the cron endpoint every minute.
-- `npm run check:rls` — 46 security checks (RLS, grants, triggers, storage) with temporary users; cleans up after itself. Run after any SQL change.
+- `npm run check:rls` — 65 security checks (RLS, grants, triggers, storage) with temporary users; cleans up after itself. Run after any SQL change.
 - `node scripts/scoreDemo.js <routes.json>` — dev helper: scores saved ORS routes day vs night with the sample data.
 - Supabase keys in `.env` are the new format (`sb_publishable_…` browser, `sb_secret_…` server); supabase-js accepts them under the existing variable names.
 - ORS base URL is now `https://api.heigit.org/openrouteservice/v2/...` (old `api.openrouteservice.org` returns 410 since 2026-11-24; same key works).
@@ -87,4 +87,5 @@ OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (type
 - Phase 3 (Supabase schema + RLS, auth, seed/clear sample data, OSM environment bonuses, route_ratings): done, pushed. SQL applied, seeded, Kiran is admin. Route-rating form is a Phase 5 task.
 - Phase 4 (report form + photo, report detail + confirm, admin queue, heatmap, bottom nav, check:rls): done, pushed.
 - Phase 5 (Ride Mode: contacts + Telegram, start ride, live tracking, deviation/stop checks, SOS, cron, rating): done, pushed. `002_ride_mode.sql` applied.
-- **Order changed:** PWA (from Phase 7) + deploy (Phase 8) done before Phase 6. Code ready and pushed; Kiran does Vercel/Supabase/Telegram/cron-job.org steps A–F in handbook Phase 8, then live checklist G. Next: Phase 6, then rest of Phase 7, Phase 9.
+- Phase 6 (Help tab: helplines, rights, what-to-do, support directory, safe places + `003_places.sql`): done, pushed. 003 applied, sample places seeded, check:rls 65/65. Kiran still to verify every number/legal claim against official sources. Help pages are public (no login); Support/Places need login. Bottom nav: Plan route · Ride · Report · Help · Admin (Contacts moved under Help/Ride).
+- **Order changed:** PWA (from Phase 7) + deploy (Phase 8) done before Phase 6. Code ready and pushed; Kiran does Vercel/Supabase/Telegram/cron-job.org steps A–F in handbook Phase 8, then live checklist G. Checklist G paused at G3 (G3–G13 still to test live). Next: rest of Phase 7, then Phase 9.

@@ -13,6 +13,13 @@ import Ride from './pages/Ride.jsx';
 import RideStart from './pages/RideStart.jsx';
 import Trip from './pages/Trip.jsx';
 import Track from './pages/Track.jsx';
+import Help from './pages/Help.jsx';
+import Helplines from './pages/Helplines.jsx';
+import Rights from './pages/Rights.jsx';
+import WhatToDo from './pages/WhatToDo.jsx';
+import Support from './pages/Support.jsx';
+import Places from './pages/Places.jsx';
+import PlaceDetail from './pages/PlaceDetail.jsx';
 import { AuthProvider, useAuth } from './hooks/useAuth.jsx';
 import { supabaseConfigured } from './lib/supabase.js';
 
@@ -71,6 +78,16 @@ export default function App() {
             <Route path="/ride/new" element={<Protected><RideStart /></Protected>} />
             <Route path="/trip/:id" element={<Protected><Trip /></Protected>} />
             <Route path="/track/:token" element={<Track />} />
+            {/* Help pages work without logging in: helplines and rights must be reachable in an emergency. */}
+            <Route path="/help" element={<Help />} />
+            <Route path="/help/helplines" element={<Helplines />} />
+            <Route path="/help/rights" element={<Rights />} />
+            <Route path="/help/rights/:topic" element={<Rights />} />
+            <Route path="/help/what-to-do" element={<WhatToDo />} />
+            <Route path="/help/what-to-do/:id" element={<WhatToDo />} />
+            <Route path="/support" element={<Protected><Support /></Protected>} />
+            <Route path="/places" element={<Protected><Places /></Protected>} />
+            <Route path="/places/:id" element={<Protected><PlaceDetail /></Protected>} />
             <Route path="/admin" element={<Protected><AdminOnly><Admin /></AdminOnly></Protected>} />
             <Route path="*" element={<NotFound />} />
           </Routes>

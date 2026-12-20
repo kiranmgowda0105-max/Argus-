@@ -1,14 +1,14 @@
 // Seed or remove the demo sample data (handbook Phase 3).
 //
 //   npm run seed         → deletes old sample data, then inserts 40 approved sample reports
-//                          and 6 sample route ratings (all is_sample = true)
+//                          6 sample route ratings and 8 sample safe places (all is_sample = true)
 //   npm run seed:clear   → deletes ALL sample data (reports, route ratings, places) and nothing else
 //
 // Uses SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY from .env (server-side key: never ship it to the browser).
 // The same cleanup can be run in the Supabase SQL editor:  select public.delete_sample_data();
 
 import { createClient } from '@supabase/supabase-js';
-import { SAMPLE_REPORTS, SAMPLE_ROUTE_RATINGS } from './sampleData.js';
+import { SAMPLE_REPORTS, SAMPLE_ROUTE_RATINGS, SAMPLE_PLACES } from './sampleData.js';
 
 const url = process.env.SUPABASE_URL;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -51,9 +51,13 @@ async function seed() {
   const { error: e2 } = await db.from('route_ratings').insert(ratings);
   if (e2) throw new Error(`Inserting route ratings failed: ${e2.message}`);
 
+  const places = SAMPLE_PLACES.map((p) => ({ ...p, status: 'approved', is_sample: true }));
+  const { error: e3 } = await db.from('places').insert(places);
+  if (e3) throw new Error(`Inserting places failed: ${e3.message}`);
+
   const byArea = SAMPLE_REPORTS.reduce((m, r) => ((m[r.area] = (m[r.area] || 0) + 1), m), {});
   console.log(`Inserted ${reports.length} approved sample reports`, byArea);
-  console.log(`Inserted ${ratings.length} sample route ratings.`);
+  console.log(`Inserted ${ratings.length} sample route ratings and ${places.length} sample places.`);
 }
 
 const run = process.argv.includes('--clear') ? clear : seed;

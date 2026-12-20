@@ -36,6 +36,9 @@ export default function Login() {
       <p className="mt-5 text-center text-sm">
         New here? <Link to="/register" className="font-semibold text-indigo-700">Create an account</Link>
       </p>
+      <Link to="/help" className="mt-4 flex h-12 items-center justify-center rounded-xl border border-red-700 font-semibold text-red-700">
+        🆘 Helplines &amp; your rights (no login)
+      </Link>
     </AuthCard>
   );
 }

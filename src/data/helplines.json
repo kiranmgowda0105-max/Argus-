@@ -1,0 +1,78 @@
+{
+  "checkedOn": "2026-12-20",
+  "helplines": [
+    {
+      "id": "erss",
+      "name": "Emergency (police, fire, ambulance)",
+      "number": "112",
+      "purpose": "Any emergency. One number for police, fire and ambulance across India, including Bengaluru.",
+      "hours": "24×7",
+      "emergency": true,
+      "source": "https://www.mha.gov.in/en/commoncontent/emergency-response-support-system-erss",
+      "sourceName": "Ministry of Home Affairs — ERSS 112"
+    },
+    {
+      "id": "ncw",
+      "name": "National Commission for Women helpline",
+      "number": "14490",
+      "purpose": "Women in distress: counselling, guidance and referral to police, legal aid or shelter.",
+      "hours": "24×7",
+      "source": "https://www.ncw.gov.in/contact-us/",
+      "sourceName": "National Commission for Women — Contact us"
+    },
+    {
+      "id": "whl",
+      "name": "Women Helpline",
+      "number": "181",
+      "purpose": "Support for women facing violence at home or in public: counselling and referral to police, One Stop Centres and legal aid.",
+      "hours": "24×7",
+      "source": "https://shebox.wcd.gov.in/",
+      "sourceName": "Ministry of Women and Child Development — SHe-Box (helpline list)"
+    },
+    {
+      "id": "cyber",
+      "name": "Cyber crime helpline",
+      "number": "1930",
+      "purpose": "Online fraud and cyber crime. For online harassment you can also file a complaint at cybercrime.gov.in.",
+      "hours": "24×7",
+      "source": "https://cybercrime.gov.in/",
+      "sourceName": "National Cyber Crime Reporting Portal (MHA)"
+    },
+    {
+      "id": "police",
+      "name": "Police",
+      "number": "100",
+      "purpose": "Police control room. In Karnataka, 100 is now part of the 112 emergency system; 112 is the main number.",
+      "hours": "24×7",
+      "source": "https://karnataka.gov.in/new-page/Helpline%20Numbers/en",
+      "sourceName": "Government of Karnataka — Helpline numbers"
+    },
+    {
+      "id": "ambulance",
+      "name": "Ambulance",
+      "number": "108",
+      "purpose": "Medical emergency ambulance in Karnataka.",
+      "hours": "24×7",
+      "source": "https://karnataka.gov.in/new-page/Helpline%20Numbers/en",
+      "sourceName": "Government of Karnataka — Helpline numbers"
+    },
+    {
+      "id": "legal",
+      "name": "Free legal aid (NALSA)",
+      "number": "15100",
+      "purpose": "Free legal advice and help finding a legal aid lawyer.",
+      "hours": "See official site",
+      "source": "https://nalsa.gov.in/",
+      "sourceName": "National Legal Services Authority"
+    },
+    {
+      "id": "child",
+      "name": "Child helpline",
+      "number": "1098",
+      "purpose": "For a child (under 18) in danger or needing care and protection.",
+      "hours": "24×7",
+      "source": "https://shebox.wcd.gov.in/",
+      "sourceName": "Ministry of Women and Child Development — SHe-Box (helpline list)"
+    }
+  ]
+}

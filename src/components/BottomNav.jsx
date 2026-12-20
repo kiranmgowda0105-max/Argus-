@@ -18,8 +18,9 @@ export default function BottomNav() {
   const tabs = [
     { to: '/', label: 'Plan route', icon: '🧭', end: true },
     { to: '/ride', label: 'Ride', icon: '🛡️' },
-    { to: '/contacts', label: 'Contacts', icon: '👪' },
     { to: '/report', label: 'Report', icon: '📍' },
+    // Help hub also covers Helplines, Rights, Support, Safe places and Contacts (5 tabs max on a phone).
+    { to: '/help', label: 'Help', icon: '🆘', also: /^\/(support|places|contacts)(\/|$)/ },
     ...(isAdmin ? [{ to: '/admin', label: 'Admin', icon: '🗂️', badge: pending }] : []),
   ];
   return (
@@ -34,7 +35,7 @@ export default function BottomNav() {
           to={t.to}
           end={t.end}
           className={({ isActive }) =>
-            `relative flex h-16 flex-1 flex-col items-center justify-center text-xs font-medium ${isActive ? 'text-indigo-700' : 'text-slate-500'}`
+            `relative flex h-16 flex-1 flex-col items-center justify-center text-xs font-medium ${isActive || t.also?.test(location.pathname) ? 'text-indigo-700' : 'text-slate-500'}`
           }
         >
           <span className="text-xl" aria-hidden="true">{t.icon}</span>

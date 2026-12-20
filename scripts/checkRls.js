@@ -19,7 +19,7 @@ const opts = { auth: { persistSession: false, autoRefreshToken: false } };
 const admin = createClient(URL, SERVICE, opts);
 const stamp = Date.now();
 const PASSWORD = `Chk-${stamp}-${Math.random().toString(36).slice(2)}`;
-const created = { users: [], reports: [], files: [], rideFiles: [] };
+const created = { users: [], reports: [], places: [], files: [], rideFiles: [] };
 let passed = 0, failed = 0;
 
 function check(name, ok, detail = '') {
@@ -147,6 +147,49 @@ async function run() {
   const { data: bContacts } = await B.db.from('contacts').select('id').eq('id', contact?.id);
   check("A user cannot read someone else's contacts", bContacts?.length === 0);
 
+  // Safe places + place ratings (Phase 6, rules tightened in 003_places.sql)
+  const { error: plStatusErr } = await A.db.from('places').insert({ name: 'Check café', type: 'cafe', lat: 12.97, lng: 77.6, status: 'approved' });
+  check('A user cannot add a place as already approved', Boolean(plStatusErr), 'insert with status was accepted');
+  const { data: place, error: plErr } = await A.db.from('places').insert({ name: 'Check café', type: 'cafe', lat: 12.97, lng: 77.6 }).select('*').single();
+  if (place) created.places.push(place.id);
+  check('A user can add a place', !plErr && Boolean(place), plErr?.message);
+  check('New place is forced to pending, not sample, unrated, owned by the user',
+    place?.status === 'pending' && place?.is_sample === false && place?.rating_count === 0 && place?.avg_safety === null && place?.created_by === A.id,
+    JSON.stringify(place));
+  const { data: bPl } = await B.db.from('places').select('id').eq('id', place?.id);
+  check("Other users cannot see a pending place", bPl?.length === 0);
+  const { error: rPending } = await B.db.from('place_ratings').insert({ place_id: place?.id, score: 5 });
+  check('A pending place cannot be rated', Boolean(rPending));
+  const { data: aPlUpd } = await A.db.from('places').update({ status: 'approved' }).eq('id', place?.id).select('id');
+  check('A user cannot approve their own place', !aPlUpd?.length);
+  const { data: cPlUpd } = await C.db.from('places').update({ status: 'approved' }).eq('id', place?.id).select('status');
+  check('An admin can approve a place', cPlUpd?.[0]?.status === 'approved');
+  const { data: bPl2 } = await B.db.from('places').select('id').eq('id', place?.id);
+  check('Once approved, other users can see the place', bPl2?.length === 1);
+  const { error: rOwn } = await A.db.from('place_ratings').insert({ place_id: place?.id, score: 5 });
+  check('A user cannot rate a place they added', Boolean(rOwn));
+  const { error: rTag } = await B.db.from('place_ratings').insert({ place_id: place?.id, score: 4, tags: ['made_up_tag'] });
+  check('Unknown place-rating tags are refused', Boolean(rTag));
+  const { data: rB, error: rBErr } = await B.db.from('place_ratings').insert({ place_id: place?.id, score: 4, tags: ['well_lit'] }).select('id').single();
+  check('Another user can rate an approved place', !rBErr && Boolean(rB), rBErr?.message);
+  const { error: rTwice } = await B.db.from('place_ratings').insert({ place_id: place?.id, score: 1 });
+  check('The same user cannot rate a place twice', rTwice?.code === '23505', rTwice?.message);
+  const { data: avgRow } = await B.db.from('places').select('avg_safety, rating_count').eq('id', place?.id).single();
+  check('Average and count were updated by the trigger (4.0, 1)', avgRow?.avg_safety === 4 && avgRow?.rating_count === 1, JSON.stringify(avgRow));
+  const { error: avgErr } = await B.db.from('places').update({ avg_safety: 5 }).eq('id', place?.id);
+  check('A user cannot edit a place average directly', Boolean(avgErr));
+  const { data: aReadsB } = await A.db.from('place_ratings').select('id').eq('id', rB?.id);
+  check("A user cannot read someone else's place rating", aReadsB?.length === 0);
+  const { data: aUpdB } = await A.db.from('place_ratings').update({ score: 1 }).eq('id', rB?.id).select('id');
+  check("A user cannot change someone else's place rating", !aUpdB?.length);
+  await C.db.from('places').update({ status: 'rejected' }).eq('id', place?.id);
+  const { data: bPl3 } = await B.db.from('places').select('id').eq('id', place?.id);
+  check('A rejected place is hidden from other users', bPl3?.length === 0);
+  const { data: bUpdRej } = await B.db.from('place_ratings').update({ score: 5 }).eq('id', rB?.id).select('id');
+  check('A rating cannot be changed once the place is rejected', !bUpdRej?.length);
+  const { data: anonPl, error: anonPlErr } = await anon.from('places').select('id').limit(1);
+  check('Logged-out visitors cannot read places', Boolean(anonPlErr) || anonPl?.length === 0);
+
   // Sample-data cleanup function is admin-only
   const { error: delErr } = await B.db.rpc('delete_sample_data');
   check('A normal user cannot delete sample data', Boolean(delErr));
@@ -182,6 +225,7 @@ async function cleanup() {
   if (created.files.length) await admin.storage.from('report-photos').remove(created.files);
   if (created.rideFiles.length) await admin.storage.from('ride-photos').remove(created.rideFiles);
   if (created.reports.length) await admin.from('reports').delete().in('id', created.reports);
+  if (created.places.length) await admin.from('places').delete().in('id', created.places); // created_by is set null on user delete, so remove explicitly
   for (const id of created.users) await admin.auth.admin.deleteUser(id); // cascades profiles, trips, contacts, ratings, confirmations
 }
 
