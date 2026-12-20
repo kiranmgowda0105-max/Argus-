@@ -5,9 +5,10 @@ import { BENGALURU_CENTER, toLatLng } from '../lib/geo.js';
 import { CATEGORY_COLORS, CATEGORY_LABELS } from '../lib/config.js';
 import { timeAgo } from '../lib/format.js';
 import HeatLayer from './HeatLayer.jsx';
+import { SampleBadge } from './Badges.jsx';
 
 // Route colours. Green / amber / red are kept for safety score bands (Phase 2).
-export const ROUTE_COLORS = ['#2563eb', '#7c3aed', '#0891b2'];
+export const ROUTE_COLORS = ['#0e7c86', '#3d5fc4', '#8a4bb5'];
 
 // Zooms the map to show the routes (or the chosen places) whenever they change.
 function FitBounds({ routes, from, to }) {
@@ -32,20 +33,22 @@ export default function MapView({ routes = [], selectedId, onSelect, from, to, r
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       {stations.map((s, i) => (
-        <CircleMarker key={`ps-${i}`} center={[s.lat, s.lng]} radius={5} pathOptions={{ color: '#1e3a8a', weight: 2, fillColor: '#3b82f6', fillOpacity: 0.9 }}>
+        <CircleMarker key={`ps-${i}`} center={[s.lat, s.lng]} radius={5} pathOptions={{ color: '#ffffff', weight: 2, fillColor: '#2a4fa8', fillOpacity: 0.9 }}>
           <Tooltip>{s.name} (police station, OpenStreetMap)</Tooltip>
         </CircleMarker>
       ))}
       <HeatLayer points={heatPoints} />
       {reports.map((r) => (
-        <CircleMarker key={r.id} center={[r.lat, r.lng]} radius={7} pathOptions={{ color: '#fff', weight: 2, fillColor: CATEGORY_COLORS[r.category] ?? '#be123c', fillOpacity: 0.95 }}>
+        <CircleMarker key={r.id} center={[r.lat, r.lng]} radius={7} pathOptions={{ color: '#fff', weight: 2, fillColor: CATEGORY_COLORS[r.category] ?? '#b42318', fillOpacity: 0.95 }}>
           <Popup>
             <p className="m-0 font-semibold">{CATEGORY_LABELS[r.category]}</p>
-            <p className="m-0 text-xs text-slate-600">
-              {timeAgo(r.created_at)} · {r.confirm_count} confirmation{r.confirm_count === 1 ? '' : 's'}
-              {r.is_sample && ' · Sample data'}
+            <p className="m-0 text-xs text-ink/60">
+              {timeAgo(r.created_at)}, {r.confirm_count} confirmation{r.confirm_count === 1 ? '' : 's'}
             </p>
-            <Link to={`/reports/${r.id}`} className="mt-1 inline-block font-semibold">View report →</Link>
+            {r.is_sample && <SampleBadge className="mt-1" />}
+            <Link to={`/reports/${r.id}`} className="mt-1.5 block font-semibold">
+              View report
+            </Link>
           </Popup>
         </CircleMarker>
       ))}
@@ -56,18 +59,18 @@ export default function MapView({ routes = [], selectedId, onSelect, from, to, r
           <Polyline
             key={r.id}
             positions={r.coordinates.map(toLatLng)}
-            pathOptions={{ color: ROUTE_COLORS[idx % ROUTE_COLORS.length], weight: selected ? 7 : 4, opacity: selected ? 0.95 : 0.55 }}
+            pathOptions={{ color: ROUTE_COLORS[idx % ROUTE_COLORS.length], weight: selected ? 7 : 4, opacity: selected ? 0.95 : 0.5 }}
             eventHandlers={{ click: () => onSelect?.(r.id) }}
           />
         );
       })}
       {from && (
-        <CircleMarker center={[from.lat, from.lng]} radius={9} pathOptions={{ color: '#fff', weight: 3, fillColor: '#16a34a', fillOpacity: 1 }}>
+        <CircleMarker center={[from.lat, from.lng]} radius={9} pathOptions={{ color: '#fff', weight: 3, fillColor: '#1f7a4d', fillOpacity: 1 }}>
           <Tooltip>From: {from.name}</Tooltip>
         </CircleMarker>
       )}
       {to && (
-        <CircleMarker center={[to.lat, to.lng]} radius={9} pathOptions={{ color: '#fff', weight: 3, fillColor: '#dc2626', fillOpacity: 1 }}>
+        <CircleMarker center={[to.lat, to.lng]} radius={9} pathOptions={{ color: '#fff', weight: 3, fillColor: '#b42318', fillOpacity: 1 }}>
           <Tooltip>To: {to.name}</Tooltip>
         </CircleMarker>
       )}

@@ -92,9 +92,9 @@ export const OSM_CACHE_DAYS = 7; // refresh weekly
 
 // --- Display ----------------------------------------------------------------
 export const BANDS = [
-  { id: 'green', min: 70, label: 'Safer', bg: 'bg-green-600', text: 'text-green-700', soft: 'bg-green-50' },
-  { id: 'amber', min: 40, label: 'Caution', bg: 'bg-amber-500', text: 'text-amber-700', soft: 'bg-amber-50' },
-  { id: 'red', min: 0, label: 'Risky', bg: 'bg-red-600', text: 'text-red-700', soft: 'bg-red-50' },
+  { id: 'green', min: 70, label: 'Safer', hex: '#1f7a4d', onDark: '#6fdca6', bg: 'bg-safe', text: 'text-safe', soft: 'bg-safe-soft' },
+  { id: 'amber', min: 40, label: 'Caution', hex: '#a15f00', onDark: '#f5b851', bg: 'bg-caution', text: 'text-caution', soft: 'bg-caution-soft' },
+  { id: 'red', min: 0, label: 'Risky', hex: '#b42318', onDark: '#ff9585', bg: 'bg-risk', text: 'text-risk', soft: 'bg-risk-soft' },
 ];
 
 // Fastest ↔ safest slider starting position (0 = fastest only, 1 = safest only).

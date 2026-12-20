@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { geocode } from '../lib/nominatim.js';
 import { inBengaluru } from '../lib/reports.js';
+import { LocateFixed, MapPin, Search } from 'lucide-react';
+import { Button, Notice, inputClass } from './ui.jsx';
 
 // Choose the area to look at: search a place (Nominatim, on submit only) or use your location ONCE.
 // The location is read only when the button is tapped and is never stored or sent to our server.
@@ -54,30 +56,37 @@ export default function AreaSearch({ onArea }) {
   return (
     <div className="space-y-2">
       <form onSubmit={search} className="flex gap-2">
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Area, e.g. Koramangala"
-          aria-label="Area to search"
-          className="h-12 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-base focus:border-indigo-600 focus:outline-none"
-        />
-        <button type="submit" disabled={busy} className="h-12 rounded-xl bg-indigo-700 px-4 font-semibold text-white disabled:opacity-60">
+        <div className="relative min-w-0 flex-1">
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-ink/40" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Area, e.g. Koramangala"
+            aria-label="Area to search"
+            enterKeyHint="search"
+            className={`${inputClass} pl-11`}
+          />
+        </div>
+        <Button type="submit" disabled={busy}>
           Search
-        </button>
+        </Button>
       </form>
-      <button type="button" onClick={useMyLocation} disabled={busy} className="h-12 w-full rounded-xl border border-slate-300 bg-white font-medium disabled:opacity-60">
-        {busy ? 'Please wait…' : '📍 Use my location (once)'}
-      </button>
+      <Button variant="secondary" block onClick={useMyLocation} disabled={busy} icon={LocateFixed}>
+        {busy ? 'Please wait…' : 'Use my location once'}
+      </Button>
       {results.length > 1 && (
-        <ul className="divide-y divide-slate-100 rounded-xl bg-white shadow-sm">
+        <ul className="divide-y divide-line overflow-hidden rounded-md bg-white">
           {results.map((r) => (
             <li key={`${r.lat},${r.lng}`}>
-              <button type="button" onClick={() => pick(r)} className="min-h-12 w-full px-3 py-2 text-left text-sm">{r.name}</button>
+              <button type="button" onClick={() => pick(r)} className="flex min-h-12 w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-mist/60">
+                <MapPin aria-hidden="true" className="size-4 shrink-0 text-brand-700" />
+                {r.name}
+              </button>
             </li>
           ))}
         </ul>
       )}
-      {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
     </div>
   );
 }

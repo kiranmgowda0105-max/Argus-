@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { CircleCheck, LocateFixed, MapPin, MapPinPlus } from 'lucide-react';
+import { Button, ButtonLink, Notice, Page } from '../components/ui.jsx';
 import PinPicker from '../components/PinPicker.jsx';
 import ReportForm from '../components/ReportForm.jsx';
 import { submitReport, inBengaluru } from '../lib/reports.js';
@@ -55,22 +56,30 @@ export default function Report() {
 
   if (sentId) {
     return (
-      <div className="mx-auto max-w-md space-y-4 p-6">
-        <h1 className="text-2xl font-bold">Thank you</h1>
-        <p className="text-slate-700">Your report was sent. A moderator will review it, and once approved it will appear on the heatmap and count in route scores.</p>
-        <Link to={`/reports/${sentId}`} className="flex h-12 items-center justify-center rounded-xl border border-indigo-700 font-semibold text-indigo-700">View your report</Link>
-        <button
-          type="button"
-          onClick={() => {
-            setSentId(null);
-            setPin(null);
-            setFormKey((k) => k + 1);
-          }}
-          className="h-12 w-full rounded-xl bg-indigo-700 font-semibold text-white"
-        >
-          Report another place
-        </button>
-      </div>
+      <Page>
+        <div className="space-y-2 pt-4">
+          <CircleCheck aria-hidden="true" className="size-10 text-safe" strokeWidth={1.75} />
+          <h1 className="display text-[2rem]">Report sent</h1>
+          <p className="leading-relaxed text-ink/70">
+            A moderator will review it. Once approved, it appears on the heatmap and counts in route scores.
+          </p>
+        </div>
+        <div className="grid gap-2">
+          <Button
+            onClick={() => {
+              setSentId(null);
+              setPin(null);
+              setFormKey((k) => k + 1);
+            }}
+            icon={MapPinPlus}
+          >
+            Report another place
+          </Button>
+          <ButtonLink to={`/reports/${sentId}`} variant="secondary">
+            View your report
+          </ButtonLink>
+        </div>
+      </Page>
     );
   }
 
@@ -78,24 +87,23 @@ export default function Report() {
     <div className="flex h-full flex-col md:flex-row">
       <div className="relative h-[40vh] shrink-0 md:h-full md:flex-1">
         <PinPicker pin={pin} onPick={pick} flyOnChange={flyTo} />
-        <div className="pointer-events-none absolute inset-x-0 top-2 z-[1000] flex justify-center px-4">
-          <span className="rounded-full bg-white/95 px-3 py-1.5 text-sm font-medium shadow">
+        <div className="pointer-events-none absolute inset-x-0 top-3 z-[1000] flex justify-center px-4">
+          <span className="inline-flex items-center gap-2 rounded-md border border-ink/15 bg-white px-3 py-2 text-sm font-semibold shadow-[var(--shadow-float)]">
+            <MapPin aria-hidden="true" className={`size-4 ${pin ? 'text-safe' : 'text-brand-700'}`} />
             {pin ? 'Pin placed. Tap again to move it.' : 'Tap the map where it happened'}
           </span>
         </div>
       </div>
-      <section className="flex-1 overflow-y-auto p-4 md:w-[440px] md:flex-none">
-        <h1 className="mb-3 text-xl font-bold">Report an unsafe spot</h1>
-        <button
-          type="button"
-          onClick={useMyLocation}
-          disabled={locating}
-          className="mb-4 h-12 w-full rounded-xl border border-slate-300 bg-white font-medium disabled:opacity-60"
-        >
-          {locating ? 'Finding you…' : '📍 Use my current location'}
-        </button>
-        {error && <p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-        <ReportForm key={formKey} hasPin={Boolean(pin)} busy={busy} onSubmit={handleSubmit} />
+      <section className="relative z-[1001] -mt-5 flex-1 overflow-y-auto rounded-t-[20px] bg-mist shadow-[var(--shadow-sheet)] md:mt-0 md:w-[440px] md:flex-none md:rounded-none md:border-l md:border-line md:shadow-none">
+        <div className="mx-auto max-w-xl space-y-4 px-4 pb-8 pt-2.5">
+          <div className="mx-auto h-1.5 w-10 rounded-full bg-ink/15 md:hidden" aria-hidden="true" />
+          <h1 className="display text-[1.75rem] leading-tight">Report an unsafe spot</h1>
+          <Button variant="secondary" block onClick={useMyLocation} disabled={locating} icon={LocateFixed}>
+            {locating ? 'Finding you…' : 'Use my current location'}
+          </Button>
+          {error && <Notice tone="error">{error}</Notice>}
+          <ReportForm key={formKey} hasPin={Boolean(pin)} busy={busy} onSubmit={handleSubmit} />
+        </div>
       </section>
     </div>
   );

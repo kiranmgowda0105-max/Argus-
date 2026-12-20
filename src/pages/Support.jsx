@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Popup, Circle, useMap, useMapEvents } from 'react-leaflet';
 import AreaSearch from '../components/AreaSearch.jsx';
-import { BackLink, Call112, Disclaimer } from '../components/HelpParts.jsx';
+import { BackLink, Call112, Disclaimer, PageTitle } from '../components/HelpParts.jsx';
+import { MapPin, MapPinned, Navigation, Phone } from 'lucide-react';
+import { Chip, Empty, Notice } from '../components/ui.jsx';
+import { SUPPORT_ICONS, iconFor } from '../components/icons.js';
 import { BENGALURU_CENTER } from '../lib/geo.js';
 import { loadOsmTiles } from '../lib/overpass.js';
 import { tilesAround } from '../lib/tiles.js';
@@ -23,12 +26,25 @@ function TapToChoose({ onPick }) {
   return null;
 }
 
+// Inline colours: inside Leaflet popups the map's own link colour would otherwise win over utility classes.
 function PlaceLinks({ p }) {
   return (
-    <span className="mt-2 flex flex-wrap gap-2">
-      {p.phone && <a href={telHref(p.phone)} className="flex h-10 items-center rounded-lg bg-indigo-700 px-3 text-sm font-semibold text-white">📞 {p.phone}</a>}
-      <a href={directionsUrl(p)} target="_blank" rel="noopener noreferrer" className="flex h-10 items-center rounded-lg border border-indigo-700 px-3 text-sm font-semibold text-indigo-700">
-        Directions ↗
+    <span className="mt-2.5 flex flex-wrap gap-2">
+      {p.phone && (
+        <a href={telHref(p.phone)} style={{ color: '#fff' }} className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-ink px-3 text-sm font-semibold">
+          <Phone aria-hidden="true" className="size-4" />
+          <span className="num">{p.phone}</span>
+        </a>
+      )}
+      <a
+        href={directionsUrl(p)}
+        target="_blank"
+        rel="noopener noreferrer"
+        style={{ color: '#0a4a50' }}
+        className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-ink/20 bg-white px-3 text-sm font-semibold"
+      >
+        <Navigation aria-hidden="true" className="size-4" />
+        Directions
       </a>
     </span>
   );
@@ -71,76 +87,84 @@ export default function Support() {
           />
           <TapToChoose onPick={chooseArea} />
           <Recentre area={area} />
-          {area && <Circle center={[area.lat, area.lng]} radius={RADIUS_KM * 1000} pathOptions={{ color: '#4338ca', weight: 1, fillOpacity: 0.04 }} />}
+          {area && <Circle center={[area.lat, area.lng]} radius={RADIUS_KM * 1000} pathOptions={{ color: '#0e6b73', weight: 1, fillOpacity: 0.04 }} />}
           {places.map((p) => (
             <CircleMarker key={`${p.type}:${p.id}`} center={[p.lat, p.lng]} radius={8} pathOptions={{ color: '#fff', weight: 2, fillColor: SUPPORT_TYPES[p.type].color, fillOpacity: 1 }}>
               <Popup>
                 <b>{p.name}</b>
                 <br />
-                {SUPPORT_TYPES[p.type].label} · {p.km.toFixed(1)} km
+                {SUPPORT_TYPES[p.type].label}, {p.km.toFixed(1)} km away
                 <PlaceLinks p={p} />
               </Popup>
             </CircleMarker>
           ))}
         </MapContainer>
         {!area && (
-          <div className="pointer-events-none absolute inset-x-0 top-2 z-[1000] flex justify-center px-4">
-            <span className="rounded-full bg-white/95 px-3 py-1.5 text-sm font-medium shadow">Search an area or tap the map</span>
+          <div className="pointer-events-none absolute inset-x-0 top-3 z-[1000] flex justify-center px-4">
+            <span className="inline-flex items-center gap-2 rounded-md border border-ink/15 bg-white px-3 py-2 text-sm font-semibold shadow-[var(--shadow-float)]">
+              <MapPin aria-hidden="true" className="size-4 text-brand-700" />
+              Search an area or tap the map
+            </span>
           </div>
         )}
       </div>
 
-      <section className="flex-1 overflow-y-auto p-4 md:w-[440px] md:flex-none">
-        <BackLink />
-        <h1 className="mb-3 text-xl font-bold">Support near you</h1>
-        <Call112 className="mb-3" />
-        <AreaSearch onArea={chooseArea} />
-        {error && <p className="mt-2 rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      <section className="relative z-[1001] -mt-5 flex-1 overflow-y-auto rounded-t-[20px] bg-mist shadow-[var(--shadow-sheet)] md:mt-0 md:w-[440px] md:flex-none md:rounded-none md:border-l md:border-line md:shadow-none">
+        <div className="mx-auto max-w-xl space-y-4 px-4 pb-8 pt-3">
+          <BackLink />
+          <PageTitle>Support near you</PageTitle>
+          <Call112 />
+          <AreaSearch onArea={chooseArea} />
+          {error && <Notice tone="error">{error}</Notice>}
 
-        <div className="my-3 flex flex-wrap gap-2" role="group" aria-label="Show">
-          {Object.entries(SUPPORT_TYPES).map(([t, cfg]) => (
-            <button
-              key={t}
-              type="button"
-              aria-pressed={types.includes(t)}
-              onClick={() => toggle(t)}
-              className={`flex h-10 items-center gap-1.5 rounded-full border px-3 text-sm font-medium ${types.includes(t) ? 'border-indigo-700 bg-indigo-50 text-indigo-800' : 'border-slate-300 bg-white text-slate-500'}`}
-            >
-              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: cfg.color }} /> {cfg.label}
-            </button>
-          ))}
-        </div>
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Show">
+            {Object.entries(SUPPORT_TYPES).map(([t, cfg]) => {
+              const Icon = iconFor(SUPPORT_ICONS, t);
+              return (
+                <Chip key={t} selected={types.includes(t)} onClick={() => toggle(t)} icon={Icon}>
+                  {cfg.label}
+                </Chip>
+              );
+            })}
+          </div>
 
-        {area && (
-          <p className="mb-2 text-sm text-slate-600">
-            Within {RADIUS_KM} km of <b>{area.label}</b>
-            {!osm.done && ' · loading street data…'}
-          </p>
-        )}
-        {area && osm.done && osm.failed && !places.length && (
-          <p className="mb-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">OpenStreetMap data could not be loaded right now. Try again in a minute.</p>
-        )}
-        {area && osm.done && !osm.failed && !places.length && (
-          <p className="mb-2 rounded-xl bg-white p-3 text-sm text-slate-700">Nothing of these types is mapped in OpenStreetMap near here. Try a wider area or call a helpline.</p>
-        )}
+          {area && (
+            <p className="px-1 text-sm text-ink/65">
+              Within {RADIUS_KM} km of <b className="text-ink">{area.label}</b>
+              {!osm.done && ', loading street data…'}
+            </p>
+          )}
+          {area && osm.done && osm.failed && !places.length && <Notice tone="warn">OpenStreetMap data could not be loaded right now. Try again in a minute.</Notice>}
+          {area && osm.done && !osm.failed && !places.length && (
+            <Empty icon={MapPinned} title="Nothing mapped here yet">
+              Nothing of these types is mapped in OpenStreetMap near here. Try a wider area or call a helpline.
+            </Empty>
+          )}
 
-        <ul className="space-y-2">
-          {places.map((p) => (
-            <li key={`${p.type}:${p.id}`} className="rounded-xl bg-white p-3 shadow-sm">
-              <p className="font-semibold">
-                <span aria-hidden="true">{SUPPORT_TYPES[p.type].icon}</span> {p.name}
-              </p>
-              <p className="text-sm text-slate-600">
-                {SUPPORT_TYPES[p.type].label} · {p.km.toFixed(1)} km away{p.addr ? ` · ${p.addr}` : ''}
-              </p>
-              <PlaceLinks p={p} />
-            </li>
-          ))}
-        </ul>
+          {places.length > 0 && (
+            <ul className="divide-y divide-line -mx-4 border-y border-line bg-white sm:mx-0 sm:rounded-md sm:border-x">
+              {places.map((p) => {
+                const Icon = iconFor(SUPPORT_ICONS, p.type);
+                return (
+                  <li key={`${p.type}:${p.id}`} className="flex gap-3 p-4">
+                    <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" style={{ color: SUPPORT_TYPES[p.type].color }} />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold leading-snug">{p.name}</p>
+                      <p className="mt-0.5 text-sm text-ink/60">
+                        {SUPPORT_TYPES[p.type].label}, <span className="num">{p.km.toFixed(1)} km</span> away
+                        {p.addr ? <span className="block truncate">{p.addr}</span> : null}
+                      </p>
+                      <PlaceLinks p={p} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
 
-        <div className="mt-4">
           <Disclaimer>
-            From OpenStreetMap, a community map: it may be incomplete or out of date, and phone numbers are not checked by ARGUS. Distances are straight-line. In an emergency call 112.
+            From OpenStreetMap, a community map: it may be incomplete or out of date, and phone numbers are not checked by ARGUS. Distances are
+            straight-line. In an emergency call 112.
           </Disclaimer>
         </div>
       </section>

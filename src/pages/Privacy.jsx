@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth.jsx';
-import { BackLink, HelpPage } from '../components/HelpParts.jsx';
+import { BackLink, HelpPage, PageTitle } from '../components/HelpParts.jsx';
 import { SCORE_DISCLAIMER } from '../lib/config.js';
 
 function Section({ title, children }) {
   return (
-    <section className="rounded-xl bg-white p-4 shadow-sm">
-      <h2 className="mb-2 font-semibold">{title}</h2>
-      <div className="space-y-2 text-sm leading-relaxed text-slate-800">{children}</div>
+    <section className="px-5 py-4">
+      <h2 className="mb-1.5 font-bold">{title}</h2>
+      <div className="space-y-2 text-[0.95rem] leading-relaxed text-ink/80">{children}</div>
     </section>
   );
 }
@@ -18,8 +18,8 @@ export default function Privacy() {
   return (
     <HelpPage>
       <BackLink to={user ? '/profile' : '/help'} label={user ? 'Profile' : 'Help'} />
-      <h1 className="text-2xl font-bold">Privacy</h1>
-      <p className="text-sm text-slate-600">What ARGUS stores, why, and who can see it. ARGUS is a student project; it does not sell or share data and shows no ads.</p>
+      <PageTitle intro="What ARGUS stores, why, and who can see it. ARGUS is a student project; it does not sell or share data and shows no ads.">Privacy</PageTitle>
+      <div className="divide-y divide-line -mx-4 border-y border-line bg-white sm:mx-0 sm:rounded-md sm:border-x">
 
       <Section title="Your account">
         <p>Your name, email and password (the password is stored only as a secure hash by our login provider, Supabase). Your name is used in alerts to your trusted contacts.</p>
@@ -61,10 +61,11 @@ export default function Privacy() {
 
       <Section title="Deleting your account">
         <p>
-          In <Link to="/profile" className="font-semibold text-indigo-700 underline">Profile</Link> you can delete your account at any time. This permanently removes your
+          In <Link to="/profile" className="font-semibold text-brand-700 underline">Profile</Link> you can delete your account at any time. This permanently removes your
           login, profile, trips, contacts, ratings and all your photos. Reports and places you added stay on the map <b>without any link to you</b>, because other people rely on them for safety.
         </p>
       </Section>
+      </div>
     </HelpPage>
   );
 }

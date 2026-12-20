@@ -2,10 +2,10 @@
 import { haversineKm } from './geo.js';
 
 export const SUPPORT_TYPES = {
-  police: { label: 'Police', icon: '🚓', color: '#1d4ed8' },
-  hospital: { label: 'Hospitals', icon: '🏥', color: '#be123c' },
-  clinic: { label: 'Clinics', icon: '🩺', color: '#0f766e' },
-  ngo: { label: 'NGOs & support', icon: '🤝', color: '#7c3aed' },
+  police: { label: 'Police', icon: '🚓', color: '#2a4fa8' },
+  hospital: { label: 'Hospitals', icon: '🏥', color: '#b42318' },
+  clinic: { label: 'Clinics', icon: '🩺', color: '#0e7c86' },
+  ngo: { label: 'NGOs & support', icon: '🤝', color: '#8a4bb5' },
 };
 
 // Places of the chosen types within radiusKm of `centre`, nearest first.

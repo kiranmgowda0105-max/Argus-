@@ -1,17 +1,29 @@
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { ExternalLink, Phone } from 'lucide-react';
+import { ButtonLink, List, ListRow } from '../components/ui.jsx';
 import { WHAT_TO_DO } from '../lib/helpContent.js';
-import { BackLink, Call112, Disclaimer, HelpPage } from '../components/HelpParts.jsx';
+import { BackLink, Call112, Disclaimer, HelpPage, PageTitle } from '../components/HelpParts.jsx';
 
 function Action({ a }) {
-  const cls = 'flex min-h-12 items-center justify-center rounded-xl px-4 text-center font-semibold';
   if (a.type === 'call') {
-    const red = a.number === '112';
-    return <a href={`tel:${a.number}`} className={`${cls} text-white ${red ? 'bg-red-700' : 'bg-indigo-700'}`}>📞 {a.label}</a>;
+    return (
+      <ButtonLink href={`tel:${a.number}`} variant={a.number === '112' ? 'emergency' : 'primary'} icon={Phone}>
+        {a.label}
+      </ButtonLink>
+    );
   }
   if (a.type === 'url') {
-    return <a href={a.href} target="_blank" rel="noopener noreferrer" className={`${cls} border border-indigo-700 text-indigo-700`}>{a.label} ↗</a>;
+    return (
+      <ButtonLink href={a.href} external variant="secondary" icon={ExternalLink}>
+        {a.label}
+      </ButtonLink>
+    );
   }
-  return <Link to={a.to} className={`${cls} border border-indigo-700 text-indigo-700`}>{a.label}</Link>;
+  return (
+    <ButtonLink to={a.to} variant="secondary">
+      {a.label}
+    </ButtonLink>
+  );
 }
 
 // /help/what-to-do → list of situations; /help/what-to-do/:id → short numbered steps + action buttons.
@@ -23,18 +35,13 @@ export default function WhatToDo() {
     return (
       <HelpPage>
         <BackLink />
-        <h1 className="text-2xl font-bold">What to do if…</h1>
+        <PageTitle intro="Short, practical steps for common situations.">What to do if…</PageTitle>
         <Call112 />
-        <ul className="space-y-2">
+        <List>
           {WHAT_TO_DO.map((f) => (
-            <li key={f.id}>
-              <Link to={`/help/what-to-do/${f.id}`} className="flex min-h-14 items-center gap-3 rounded-xl bg-white p-3 font-semibold shadow-sm">
-                <span className="flex-1">{f.title}</span>
-                <span className="text-slate-400" aria-hidden="true">›</span>
-              </Link>
-            </li>
+            <ListRow key={f.id} to={`/help/what-to-do/${f.id}`} title={f.title} />
           ))}
-        </ul>
+        </List>
         <Disclaimer />
       </HelpPage>
     );
@@ -43,12 +50,14 @@ export default function WhatToDo() {
   return (
     <HelpPage>
       <BackLink to="/help/what-to-do" label="What to do if…" />
-      <h1 className="text-2xl font-bold">{flow.title}</h1>
-      <ol className="space-y-3">
+      <PageTitle>{flow.title}</PageTitle>
+      <ol className="divide-y divide-line -mx-4 border-y border-line bg-white sm:mx-0 sm:rounded-md sm:border-x">
         {flow.steps.map((s, i) => (
-          <li key={i} className="flex gap-3 rounded-xl bg-white p-3 shadow-sm">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-700 font-bold text-white">{i + 1}</span>
-            <span className="leading-relaxed">{s}</span>
+          <li key={i} className="flex gap-3 p-4">
+            <span className="signage w-7 shrink-0 pt-0.5 text-[1.75rem] text-brand-700">
+              {i + 1}
+            </span>
+            <span className="pt-1 leading-relaxed">{s}</span>
           </li>
         ))}
       </ol>

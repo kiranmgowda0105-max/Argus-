@@ -70,8 +70,8 @@ function pwa() {
       scope: '/',
       display: 'standalone',
       orientation: 'portrait',
-      theme_color: '#4338ca',
-      background_color: '#ffffff',
+      theme_color: '#0a4a50',
+      background_color: '#eef3f2',
       categories: ['navigation', 'travel', 'lifestyle'],
       icons: [
         { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },

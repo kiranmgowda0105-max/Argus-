@@ -2,7 +2,10 @@
 // "Are you OK?" checks, and SOS + Call 112 always visible at the bottom.
 // While this screen is open it sends a location ping every 20 s (10 s after SOS).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Check, CircleCheck, Clock, Copy, Locate, Map as MapIcon, MessageCircle, Navigation, Radio, Route, Send, ShieldCheck, Smartphone, Users } from 'lucide-react';
+import { Button, ButtonLink, Empty, Notice, Page, Spinner } from '../components/ui.jsx';
+import { RIDE_ICONS, iconFor } from '../components/icons.js';
 import RideMap from '../components/RideMap.jsx';
 import EmergencyBar from '../components/EmergencyBar.jsx';
 import AreYouOk from '../components/AreYouOk.jsx';
@@ -32,11 +35,11 @@ function Countdown({ eta, status }) {
   const left = Math.round((new Date(eta) - now) / 1000);
   if (status === 'alerted' || left <= 0) {
     return (
-      <div className="rounded-xl bg-red-600 p-3 text-white">
-        <p className="font-bold">Expected arrival time ({clock(eta)}) has passed</p>
-        <p className="text-sm">
-          {status === 'alerted' ? 'Your contacts have been alerted.' : 'Your contacts will be alerted within 2 minutes.'} Tap “Reached safely” if you have arrived,
-          or add time if you are still on the way.
+      <div className="-mx-4 bg-risk px-4 py-4 text-white sm:mx-0 sm:rounded-md" role="alert">
+        <p className="font-bold">Your expected arrival time ({clock(eta)}) has passed</p>
+        <p className="mt-1 text-sm leading-snug text-white/90">
+          {status === 'alerted' ? 'Your contacts have been alerted.' : 'Your contacts will be alerted within 2 minutes.'} Tap “Reached safely” if you have
+          arrived, or add time if you are still on the way.
         </p>
       </div>
     );
@@ -44,11 +47,17 @@ function Countdown({ eta, status }) {
   const m = Math.floor(left / 60);
   const s = left % 60;
   return (
-    <div className="flex items-baseline justify-between rounded-xl bg-indigo-50 p-3">
-      <span className="text-sm text-indigo-900">Arrive by {clock(eta)}</span>
-      <span className="text-2xl font-bold tabular-nums text-indigo-900">
-        {m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m}:${String(s).padStart(2, '0')}`}
-      </span>
+    <div className="flex items-end justify-between gap-3">
+      <div>
+        <p className="text-sm font-semibold text-ink/60">Time left</p>
+        <p className="signage mt-1 text-[4.5rem]">
+          {m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m}:${String(s).padStart(2, '0')}`}
+        </p>
+      </div>
+      <p className="pb-0.5 text-right text-sm text-ink/65">
+        Arrive by
+        <span className="signage mt-1 block text-[2rem] text-ink">{clock(eta)}</span>
+      </p>
     </div>
   );
 }
@@ -65,21 +74,21 @@ function ShareTracking({ url }) {
     }
   }
   return (
-    <section className="rounded-xl border-2 border-green-600 bg-green-50 p-3" aria-labelledby="share-contacts">
-      <h2 id="share-contacts" className="font-bold text-green-900">👪 For your trusted contacts</h2>
-      <p className="mb-2 text-xs text-green-900">This link shows your <b>live location</b>. Share it only with people you trust, never with the driver.</p>
+    <section className="-mx-4 border-y border-line bg-white sm:mx-0 sm:rounded-md sm:border-x p-4" aria-labelledby="share-contacts">
+      <h2 id="share-contacts" className="flex items-center gap-2 font-bold">
+        <Users aria-hidden="true" className="size-5 text-brand-700" />
+        Share with trusted contacts
+      </h2>
+      <p className="mb-3 mt-1 text-sm leading-snug text-ink/65">
+        This link shows your <b className="text-ink">live location</b>. Share it only with people you trust, never with the driver.
+      </p>
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={copy} className="h-12 rounded-xl border border-slate-300 bg-white text-sm font-semibold">
-          {copied ? '✓ Copied' : 'Copy tracking link'}
-        </button>
-        <a
-          href={`https://wa.me/?text=${encodeURIComponent(`Follow my ride live on ARGUS: ${url}`)}`}
-          target="_blank"
-          rel="noreferrer"
-          className="flex h-12 items-center justify-center rounded-xl border border-slate-300 bg-white text-sm font-semibold"
-        >
-          Share on WhatsApp
-        </a>
+        <Button variant="secondary" onClick={copy} icon={copied ? Check : Copy} className="text-sm">
+          {copied ? 'Copied' : 'Copy link'}
+        </Button>
+        <ButtonLink href={`https://wa.me/?text=${encodeURIComponent(`Follow my ride live on ARGUS: ${url}`)}`} external variant="secondary" icon={MessageCircle} className="text-sm">
+          WhatsApp
+        </ButtonLink>
       </div>
     </section>
   );
@@ -100,36 +109,42 @@ function DriverRoute({ mapsUrl, onShowDriver }) {
     }
   }
   return (
-    <section className="rounded-xl border-2 border-indigo-600 bg-indigo-50 p-3" aria-labelledby="share-driver">
-      <h2 id="share-driver" className="font-bold text-indigo-900">🚘 For the driver</h2>
-      <p className="mb-2 text-xs text-indigo-900">Navigation only: the route link <b>does not show your live location</b>.</p>
-      <button type="button" onClick={onShowDriver} className="mb-2 h-14 w-full rounded-xl bg-indigo-700 font-semibold text-white">
-        Show driver the route (big map)
-      </button>
-      <div className="grid grid-cols-2 gap-2">
-        <a href={mapsUrl} target="_blank" rel="noreferrer" className="flex h-14 items-center justify-center rounded-xl border-2 border-indigo-700 bg-white text-center text-sm font-semibold text-indigo-800">
-          Open in Google Maps
-        </a>
-        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="h-14 rounded-xl border-2 border-indigo-700 bg-white text-sm font-semibold text-indigo-800">
-          Send route to driver
-        </button>
+    <section className="-mx-4 border-y border-line bg-white sm:mx-0 sm:rounded-md sm:border-x p-4" aria-labelledby="share-driver">
+      <h2 id="share-driver" className="flex items-center gap-2 font-bold">
+        <Navigation aria-hidden="true" className="size-5 text-brand-700" />
+        Route for the driver
+      </h2>
+      <p className="mb-3 mt-1 text-sm leading-snug text-ink/65">
+        Navigation only: the route link <b className="text-ink">does not show your live location</b>.
+      </p>
+      <Button onClick={onShowDriver} block icon={Smartphone}>
+        Show the driver the route
+      </Button>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <ButtonLink href={mapsUrl} external variant="secondary" icon={MapIcon} className="text-sm">
+          Google Maps
+        </ButtonLink>
+        <Button variant="secondary" onClick={() => setOpen((o) => !o)} aria-expanded={open} icon={Send} className="text-sm">
+          Send to driver
+        </Button>
       </div>
       {open && (
         <div className="mt-2 grid grid-cols-2 gap-2">
-          <a
+          <ButtonLink
             href={`https://wa.me/?text=${encodeURIComponent(`Please follow this route (Google Maps): ${mapsUrl}`)}`}
-            target="_blank"
-            rel="noreferrer"
-            className="flex h-12 items-center justify-center rounded-xl bg-green-600 text-sm font-semibold text-white"
+            external
+            variant="safe"
+            icon={MessageCircle}
+            className="text-sm"
           >
-            WhatsApp route
-          </a>
-          <button type="button" onClick={copy} className="h-12 rounded-xl border border-slate-300 bg-white text-sm font-semibold">
-            {copied ? '✓ Copied' : 'Copy route link'}
-          </button>
+            WhatsApp
+          </ButtonLink>
+          <Button variant="secondary" onClick={copy} icon={copied ? Check : Copy} className="text-sm">
+            {copied ? 'Copied' : 'Copy link'}
+          </Button>
         </div>
       )}
-      <p className="mt-2 text-xs text-slate-600">
+      <p className="mt-3 text-xs leading-relaxed text-ink/60">
         The link opens the same safe route (through up to 3 points on it). Opening Google Maps on <b>this</b> phone pauses ARGUS tracking: come back to ARGUS
         straight after, or send the link to the driver's phone instead.
       </p>
@@ -143,24 +158,28 @@ function Ended({ trip }) {
     if (trip.status === 'reached') hasRated(trip.id).then(setRated);
   }, [trip.id, trip.status]);
   return (
-    <div className="mx-auto h-full max-w-lg space-y-4 overflow-y-auto p-4">
+    <Page>
       {trip.status === 'reached' ? (
-        <div className="rounded-2xl bg-green-600 p-5 text-white">
-          <p className="text-2xl font-bold">✅ You reached safely</p>
-          <p>Your contacts were told you arrived at {trip.dest_name}{trip.ended_at ? ` at ${clock(trip.ended_at)}` : ''}. Live tracking has stopped.</p>
+        <div className="-mx-4 bg-safe px-4 py-5 text-white sm:mx-0 sm:rounded-md">
+          <CircleCheck aria-hidden="true" className="mb-2 size-9" strokeWidth={2} />
+          <p className="display text-[2rem]">You reached safely</p>
+          <p className="mt-1 leading-snug text-white/90">
+            Your contacts were told you arrived at {trip.dest_name}
+            {trip.ended_at ? ` at ${clock(trip.ended_at)}` : ''}. Live tracking has stopped.
+          </p>
         </div>
       ) : (
-        <div className="rounded-2xl bg-slate-200 p-5">
+        <div className="-mx-4 border-y border-line bg-white sm:mx-0 sm:rounded-md sm:border-x p-5">
           <p className="text-xl font-bold">Ride ended</p>
-          <p>Live tracking has stopped and your contacts were told.</p>
+          <p className="mt-1 text-ink/70">Live tracking has stopped and your contacts were told.</p>
         </div>
       )}
       {trip.status === 'reached' && rated === false && <RatingForm trip={trip} onDone={() => setRated(true)} />}
-      {rated === true && <p className="rounded-xl bg-indigo-50 p-3 text-indigo-900">Thanks! Your rating is now part of the route scores for everyone.</p>}
-      <Link to="/" className="flex h-12 items-center justify-center rounded-xl bg-indigo-700 font-semibold text-white">
+      {rated === true && <Notice tone="success">Thanks. Your rating now counts towards route scores for everyone.</Notice>}
+      <ButtonLink to="/" block icon={Route}>
         Plan another route
-      </Link>
-    </div>
+      </ButtonLink>
+    </Page>
   );
 }
 
@@ -275,18 +294,20 @@ export default function Trip() {
   }
 
   // --- Render ---------------------------------------------------------------
-  if (trip === undefined) return <p className="p-6 text-slate-500">Loading ride…</p>;
+  if (trip === undefined) return <Page><Spinner label="Loading ride…" /></Page>;
   if (trip === null) {
     return (
-      <div className="p-6 text-center">
-        <p className="mb-4">{error || 'Ride not found. Trips are deleted after 7 days.'}</p>
-        <Link to="/" className="inline-block rounded-xl bg-indigo-700 px-5 py-3 font-semibold text-white">Plan a route</Link>
-      </div>
+      <Page>
+        <Empty icon={ShieldCheck} title="Ride not found" action={<ButtonLink to="/" className="mt-2">Plan a route</ButtonLink>}>
+          {error || 'Rides are deleted after 7 days.'}
+        </Empty>
+      </Page>
     );
   }
   if (!ongoing) return <Ended trip={trip} />;
 
   const ride = RIDE_TYPES.find((r) => r.id === trip.ride_type);
+  const RideIcon = iconFor(RIDE_ICONS, trip.ride_type);
   const trackUrl = `${window.location.origin}/track/${trip.share_token}`;
   const dest = { lat: trip.dest_lat, lng: trip.dest_lng };
   const mapsUrl = googleMapsUrl({
@@ -306,68 +327,92 @@ export default function Trip() {
 
       <div className="relative h-[34vh] shrink-0">
         <RideMap route={trip.route_geometry} alternatives={trip.alt_geometries ?? []} me={position} dest={dest} />
-        <span className="absolute left-2 top-2 z-[1000] rounded-full bg-red-600 px-3 py-1 text-xs font-bold text-white shadow">● LIVE</span>
+        <span className="absolute left-3 top-3 z-[1000] inline-flex items-center gap-2 rounded-md border border-ink/15 bg-white py-1.5 pl-2.5 pr-3 text-sm font-semibold text-ink shadow-[var(--shadow-float)]">
+          <span className="relative flex size-2.5" aria-hidden="true">
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-signal opacity-60 motion-reduce:hidden" />
+            <span className="relative inline-flex size-2.5 rounded-full bg-signal" />
+          </span>
+          Live: your contacts can follow you
+        </span>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-        {notice?.justStarted && (
-          <div className="rounded-xl bg-green-50 p-3 text-sm text-green-900">
-            Ride started.{' '}
-            {notice.notified?.total
-              ? `Tracking link sent to ${notice.notified.sent} of ${notice.notified.total} contact${notice.notified.total > 1 ? 's' : ''} on Telegram.`
-              : 'No linked contacts, so nobody got the link. Share it below.'}
-            <button type="button" onClick={() => setNotice(null)} className="ml-2 underline">OK</button>
+      <div className="relative z-[1001] -mt-4 min-h-0 flex-1 overflow-y-auto rounded-t-[20px] bg-mist shadow-[var(--shadow-sheet)]">
+        <div className="mx-auto max-w-xl space-y-4 px-4 pb-6 pt-5">
+          {notice?.justStarted && (
+            <Notice tone="success">
+              <div className="flex items-start gap-2">
+                <span className="flex-1">
+                  Ride started.{' '}
+                  {notice.notified?.total
+                    ? `Tracking link sent to ${notice.notified.sent} of ${notice.notified.total} contact${notice.notified.total > 1 ? 's' : ''} on Telegram.`
+                    : 'No linked contacts, so nobody got the link. Share it below.'}
+                </span>
+                <button type="button" onClick={() => setNotice(null)} className="-my-1 min-h-8 rounded-lg px-2 font-semibold underline">
+                  OK
+                </button>
+              </div>
+            </Notice>
+          )}
+          {notice?.sos && <Notice tone="error">SOS sent to {notice.notified?.sent ?? 0} contact(s). Call 112 if you are in danger.</Notice>}
+          {trip.sos_at && !notice?.sos && <Notice tone="error">SOS sent at {clock(trip.sos_at)}. Your location now updates every 10 seconds.</Notice>}
+
+          <Countdown eta={trip.eta} status={trip.status} />
+
+          <div className="-mx-4 flex items-center gap-3 border-y border-line bg-white px-4 py-3 sm:mx-0 sm:rounded-md sm:border-x">
+            <RideIcon aria-hidden="true" className="size-6 shrink-0 text-brand-700" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-bold">To {trip.dest_name}</p>
+              <p className="truncate text-sm text-ink/65">
+                {[ride?.label, trip.vehicle_number, trip.driver_name].filter(Boolean).join(', ')}
+              </p>
+            </div>
           </div>
-        )}
-        {notice?.sos && <p className="rounded-xl bg-red-100 p-3 text-sm font-semibold text-red-900">SOS sent to {notice.notified?.sent ?? 0} contact(s). Call 112 if you are in danger.</p>}
-        {trip.sos_at && !notice?.sos && <p className="rounded-xl bg-red-100 p-3 text-sm text-red-900">SOS sent at {clock(trip.sos_at)}. Location updates every 10 s.</p>}
 
-        <Countdown eta={trip.eta} status={trip.status} />
+          <Button onClick={reached} disabled={Boolean(busy)} block size="lg" variant="safe" icon={CircleCheck} className="h-16 text-xl">
+            {busy === 'reached' ? 'Telling your contacts…' : 'Reached safely'}
+          </Button>
 
-        <div className="flex items-center gap-3 rounded-xl bg-white p-3 shadow-sm">
-          <span className="text-3xl" aria-hidden="true">{ride?.icon}</span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-semibold">To {trip.dest_name}</p>
-            <p className="truncate text-sm text-slate-600">
-              {ride?.label}
-              {trip.vehicle_number && <> · <span className="font-mono">{trip.vehicle_number}</span></>}
-              {trip.driver_name && <> · {trip.driver_name}</>}
-            </p>
+          {geoError && <Notice tone="error">{geoError}</Notice>}
+          {pingError && <Notice tone="error">{pingError}</Notice>}
+          {error && <Notice tone="error">{error}</Notice>}
+
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-ink/60">
+            <li className="inline-flex items-center gap-1.5">
+              <Locate aria-hidden="true" className="size-3.5" />
+              {position ? `GPS accurate to ${Math.round(position.accuracy)} m` : 'Waiting for GPS…'}
+            </li>
+            {lastPing && (
+              <li className={`inline-flex items-center gap-1.5 ${stale ? 'font-semibold text-risk' : ''}`}>
+                <Radio aria-hidden="true" className="size-3.5" />
+                Location sent {stale ? 'over a minute ago' : 'just now'}
+              </li>
+            )}
+            <li className="inline-flex items-center gap-1.5">
+              <Smartphone aria-hidden="true" className="size-3.5" />
+              {wake.supported ? (wake.active ? 'Screen kept on' : 'Screen may turn off') : 'Keep the screen on yourself'}
+            </li>
+          </ul>
+
+          {import.meta.env.DEV && <RideSimulatorPanel sim={sim} onPingNow={sendPing} />}
+
+          <KeepOpenNotice />
+
+          <ShareTracking url={trackUrl} />
+
+          <DriverRoute mapsUrl={mapsUrl} onShowDriver={() => setShowDriver(true)} />
+
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" onClick={() => act('extend', { minutes: 15 }, 'extend')} disabled={Boolean(busy)} icon={Clock}>
+              {busy === 'extend' ? 'Updating…' : trip.status === 'alerted' ? "I'm OK, +15 min" : 'Add 15 min'}
+            </Button>
+            <Button variant="danger" onClick={cancel} disabled={Boolean(busy)}>
+              End ride
+            </Button>
           </div>
+          <Button variant="quiet" block onClick={() => navigate('/contacts')} icon={Users} className="text-sm">
+            Manage trusted contacts
+          </Button>
         </div>
-
-        <button type="button" onClick={reached} disabled={Boolean(busy)} className="h-16 w-full rounded-xl bg-green-600 text-xl font-bold text-white shadow disabled:opacity-60">
-          {busy === 'reached' ? 'Telling your contacts…' : '✅ Reached safely'}
-        </button>
-
-        {geoError && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{geoError}</p>}
-        {pingError && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{pingError}</p>}
-        {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-        <p className="text-xs text-slate-500">
-          {position ? `GPS ±${Math.round(position.accuracy)} m` : 'Waiting for GPS…'}
-          {lastPing && ` · last sent ${stale ? 'over a minute ago' : 'just now'}`}
-          {wake.supported ? (wake.active ? ' · screen kept on' : ' · screen may turn off') : ' · keep the screen on yourself'}
-        </p>
-
-        {import.meta.env.DEV && <RideSimulatorPanel sim={sim} onPingNow={sendPing} />}
-
-        <KeepOpenNotice />
-
-        <DriverRoute mapsUrl={mapsUrl} onShowDriver={() => setShowDriver(true)} />
-
-        <ShareTracking url={trackUrl} />
-
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => act('extend', { minutes: 15 }, 'extend')} disabled={Boolean(busy)} className="h-12 rounded-xl border border-slate-300 bg-white font-semibold disabled:opacity-60">
-            {busy === 'extend' ? 'Updating…' : trip.status === 'alerted' ? "I'm OK, +15 min" : '+15 min to ETA'}
-          </button>
-          <button type="button" onClick={cancel} disabled={Boolean(busy)} className="h-12 rounded-xl border border-slate-300 bg-white font-medium text-slate-700 disabled:opacity-60">
-            End ride
-          </button>
-        </div>
-        <button type="button" onClick={() => navigate('/contacts')} className="w-full py-2 text-sm text-indigo-700 underline">
-          Manage trusted contacts
-        </button>
       </div>
 
       <EmergencyBar tripId={id} position={position} onSent={load} />

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { LifeBuoy, Lock, LogOut, Trash2, Users } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { supabase, apiFetch } from '../lib/supabase.js';
-import { HelpPage } from '../components/HelpParts.jsx';
+import { Button, Field, List, ListRow, Notice, Page, inputClass } from '../components/ui.jsx';
 
 // Profile (Phase 7): your name, links to privacy and contacts, log out, delete account.
 export default function Profile() {
@@ -47,65 +48,87 @@ export default function Profile() {
     }
   }
 
-  return (
-    <HelpPage>
-      <h1 className="text-2xl font-bold">Profile</h1>
+  const initial = (profile?.name || user.email || '?').trim().charAt(0).toUpperCase();
 
-      <form onSubmit={saveName} className="space-y-3 rounded-xl bg-white p-4 shadow-sm">
-        <p className="text-sm text-slate-600">
-          {user.email}
-          {isAdmin && <span className="ml-2 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-amber-950">Admin</span>}
-        </p>
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium text-slate-700">Your name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} className="h-12 w-full rounded-xl border border-slate-300 px-3 text-base focus:border-indigo-600 focus:outline-none" />
-        </label>
-        <button type="submit" disabled={busy} className="h-12 w-full rounded-xl bg-indigo-700 font-semibold text-white disabled:opacity-60">Save name</button>
-        {saved && <p className="text-sm text-green-800">{saved}</p>}
+  return (
+    <Page>
+      <div className="flex items-center gap-4">
+        <span className="flex size-16 shrink-0 items-center justify-center rounded-full bg-ink text-2xl font-bold text-white" aria-hidden="true">
+          {initial}
+        </span>
+        <div className="min-w-0">
+          <h1 className="display truncate text-[2rem] leading-tight">{profile?.name || 'Profile'}</h1>
+          <p className="flex flex-wrap items-center gap-2 text-sm text-ink/60">
+            <span className="truncate">{user.email}</span>
+            {isAdmin && <span className="rounded-md bg-brand-100 px-1.5 py-px text-xs font-semibold text-brand-800">Admin</span>}
+          </p>
+        </div>
+      </div>
+
+      <form onSubmit={saveName} className="space-y-3 -mx-4 border-y border-line bg-white sm:mx-0 sm:rounded-md sm:border-x p-4">
+        <Field label="Your name" hint="Shown to your trusted contacts in ride alerts.">
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} className={inputClass} />
+        </Field>
+        <Button type="submit" disabled={busy} block>
+          Save name
+        </Button>
+        {saved && <Notice tone="success">{saved}</Notice>}
       </form>
 
-      <nav className="divide-y divide-slate-100 rounded-xl bg-white shadow-sm">
-        {[
-          ['/contacts', '👪 Trusted contacts'],
-          ['/privacy', '🔒 Privacy: what we store'],
-          ['/help', '🆘 Help, helplines and rights'],
-        ].map(([to, label]) => (
-          <Link key={to} to={to} className="flex min-h-14 items-center justify-between px-4 font-medium">
-            {label} <span className="text-slate-400" aria-hidden="true">›</span>
-          </Link>
-        ))}
-      </nav>
+      <List>
+        <ListRow to="/contacts" icon={Users} title="Trusted contacts" />
+        <ListRow to="/privacy" icon={Lock} title="Privacy: what we store" />
+        <ListRow to="/help" icon={LifeBuoy} title="Help, helplines and rights" />
+      </List>
 
-      <button type="button" onClick={signOut} className="h-12 w-full rounded-xl border border-slate-300 bg-white font-semibold">Log out</button>
+      <Button variant="secondary" block onClick={signOut} icon={LogOut}>
+        Log out
+      </Button>
 
-      {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
 
-      <section className="rounded-xl border border-red-200 bg-white p-4">
+      <section className="space-y-3 border-t border-line pt-5">
         {!showDelete ? (
-          <button type="button" onClick={() => setShowDelete(true)} className="h-12 w-full rounded-xl font-semibold text-red-700">
+          <Button variant="quiet" block onClick={() => setShowDelete(true)} icon={Trash2} className="text-risk hover:bg-risk-soft">
             Delete my account
-          </button>
+          </Button>
         ) : (
-          <form onSubmit={deleteAccount} className="space-y-3">
-            <p className="font-semibold text-red-800">Delete your account permanently?</p>
-            <ul className="list-disc space-y-1 pl-5 text-sm text-slate-800">
-              <li>Removed: your login, profile, trips, trusted contacts, ratings and <b>all your photos</b>.</li>
+          <form onSubmit={deleteAccount} className="space-y-3 -mx-4 border-y border-line bg-white sm:mx-0 sm:rounded-md sm:border-x p-4 ring-2 ring-risk/40">
+            <p className="font-bold text-risk">Delete your account permanently?</p>
+            <ul className="list-disc space-y-1.5 pl-5 text-sm leading-snug text-ink/80">
+              <li>
+                Removed: your login, profile, trips, trusted contacts, ratings and <b>all your photos</b>.
+              </li>
               <li>Kept without your name: reports and places you added (others rely on them for safety).</li>
-              <li><b>This cannot be undone.</b> End any ongoing ride first.</li>
+              <li>
+                <b>This cannot be undone.</b> End any ongoing ride first.
+              </li>
             </ul>
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Type DELETE to confirm</span>
-              <input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} autoCapitalize="characters" autoComplete="off" className="h-12 w-full rounded-xl border border-slate-300 px-3 text-base focus:border-red-600 focus:outline-none" />
-            </label>
+            <Field label="Type DELETE to confirm">
+              <input
+                value={confirmText}
+                onChange={(e) => setConfirmText(e.target.value)}
+                autoCapitalize="characters"
+                autoComplete="off"
+                className={`${inputClass} focus:border-risk focus:ring-risk/20`}
+              />
+            </Field>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => (setShowDelete(false), setConfirmText(''))} className="h-12 rounded-xl border border-slate-300 font-medium">Cancel</button>
-              <button type="submit" disabled={busy || confirmText !== 'DELETE'} className="h-12 rounded-xl bg-red-700 font-semibold text-white disabled:opacity-40">
+              <Button variant="secondary" onClick={() => (setShowDelete(false), setConfirmText(''))}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={busy || confirmText !== 'DELETE'}
+                className="bg-risk text-white hover:bg-[#93190f] disabled:bg-risk/40"
+                variant="quiet"
+              >
                 {busy ? 'Deleting…' : 'Delete forever'}
-              </button>
+              </Button>
             </div>
           </form>
         )}
       </section>
-    </HelpPage>
+    </Page>
   );
 }

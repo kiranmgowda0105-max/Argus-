@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MapContainer, TileLayer, CircleMarker, Popup, useMapEvents } from 'react-leaflet';
 import { SampleBadge, StatusBadge } from '../components/Badges.jsx';
-import { BackLink } from '../components/HelpParts.jsx';
+import { BackLink, PageTitle } from '../components/HelpParts.jsx';
+import { Check, MapPin, Plus, Star } from 'lucide-react';
+import { Button, Chip, Empty, Field, Fine, List, ListRow, Notice, Spinner, inputClass } from '../components/ui.jsx';
+import { PLACE_ICONS, iconFor } from '../components/icons.js';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { BENGALURU_CENTER } from '../lib/geo.js';
 import { inBengaluru } from '../lib/reports.js';
@@ -13,11 +16,15 @@ function TapToPick({ onPick }) {
   return null;
 }
 
-function Stars({ avg, count }) {
-  if (!count) return <span className="text-sm text-slate-500">No ratings yet</span>;
+export function Stars({ avg, count }) {
+  if (!count) return <span className="text-sm text-ink/55">No ratings yet</span>;
   return (
-    <span className="text-sm font-semibold" style={{ color: ratingColor(avg) }}>
-      ★ {avg.toFixed(1)} <span className="font-normal text-slate-500">({count})</span>
+    <span className="inline-flex items-center gap-1 text-sm font-bold" style={{ color: ratingColor(avg) }}>
+      <Star aria-hidden="true" className="size-4 fill-current" />
+      <span className="num">{avg.toFixed(1)}</span>
+      <span className="font-normal text-ink/55">
+        ({count} rating{count === 1 ? '' : 's'})
+      </span>
     </span>
   );
 }
@@ -43,26 +50,50 @@ function AddPlaceForm({ pin, onCancel, onSaved }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-xl bg-white p-4 shadow-sm">
-      <p className="font-semibold">Add a place</p>
-      <p className="text-sm text-slate-600">{pin ? '✓ Pin placed. Tap the map again to move it.' : 'Tap the map where the place is.'}</p>
-      <label className="block">
-        <span className="mb-1 block text-sm font-medium text-slate-700">Name</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="e.g. Sunrise Women's PG" className="h-12 w-full rounded-xl border border-slate-300 px-3 text-base focus:border-indigo-600 focus:outline-none" />
-      </label>
-      <div className="grid grid-cols-3 gap-2">
-        {Object.entries(PLACE_TYPES).map(([t, cfg]) => (
-          <button key={t} type="button" aria-pressed={type === t} onClick={() => setType(t)} className={`min-h-12 rounded-xl border-2 text-sm font-medium ${type === t ? 'border-indigo-700 bg-indigo-50' : 'border-slate-200 bg-white'}`}>
-            {cfg.icon} {cfg.label}
-          </button>
-        ))}
+    <form onSubmit={submit} className="space-y-4 -mx-4 border-y border-line bg-white sm:mx-0 sm:rounded-md sm:border-x p-4">
+      <div>
+        <p className="font-bold">Add a place</p>
+        <p className={`mt-1 flex items-center gap-1.5 text-sm ${pin ? 'text-safe' : 'text-ink/65'}`}>
+          {pin ? <Check aria-hidden="true" className="size-4" strokeWidth={2.5} /> : <MapPin aria-hidden="true" className="size-4" />}
+          {pin ? 'Pin placed. Tap the map again to move it.' : 'Tap the map where the place is.'}
+        </p>
       </div>
-      {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      <Field label="Name">
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="e.g. Sunrise Women's PG" className={inputClass} />
+      </Field>
+      <fieldset>
+        <legend className="mb-1.5 text-sm font-semibold text-ink/80">Type</legend>
+        <div className="grid grid-cols-3 gap-2">
+          {Object.entries(PLACE_TYPES).map(([t, cfg]) => {
+            const Icon = iconFor(PLACE_ICONS, t);
+            const on = type === t;
+            return (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setType(t)}
+                className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-md text-sm font-semibold transition-colors ${
+                  on ? 'border border-ink bg-ink text-white' : 'border border-ink/20 bg-white hover:border-ink/45 text-ink/75'
+                }`}
+              >
+                <Icon aria-hidden="true" className={`size-5 ${on ? 'text-white' : 'text-ink/50'}`} />
+                {cfg.label}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={onCancel} className="h-12 rounded-xl border border-slate-300 font-medium">Cancel</button>
-        <button type="submit" disabled={busy} className="h-12 rounded-xl bg-indigo-700 font-semibold text-white disabled:opacity-60">{busy ? 'Saving…' : 'Send for review'}</button>
+        <Button variant="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={busy}>
+          {busy ? 'Saving…' : 'Send for review'}
+        </Button>
       </div>
-      <p className="text-xs text-slate-500">A moderator checks new places before others can see and rate them. Don't add private homes.</p>
+      <Fine>A moderator checks new places before others can see and rate them. Don't add private homes.</Fine>
     </form>
   );
 }
@@ -110,10 +141,10 @@ export default function Places() {
               key={p.id}
               center={[p.lat, p.lng]}
               radius={9}
-              pathOptions={{ color: '#fff', weight: 2, fillColor: p.status === 'approved' ? ratingColor(p.avg_safety) : '#94a3b8', fillOpacity: 1, dashArray: p.status === 'approved' ? null : '3' }}
+              pathOptions={{ color: '#fff', weight: 2, fillColor: p.status === 'approved' ? ratingColor(p.avg_safety) : '#9aa9ae', fillOpacity: 1, dashArray: p.status === 'approved' ? null : '3' }}
             >
               <Popup>
-                <b>{PLACE_TYPES[p.type]?.icon} {p.name}</b>
+                <b>{p.name}</b>
                 <br />
                 <Stars avg={p.avg_safety} count={p.rating_count} />
                 <br />
@@ -121,73 +152,90 @@ export default function Places() {
               </Popup>
             </CircleMarker>
           ))}
-          {pin && <CircleMarker center={[pin.lat, pin.lng]} radius={11} pathOptions={{ color: '#fff', weight: 3, fillColor: '#be123c', fillOpacity: 1 }} />}
+          {pin && <CircleMarker center={[pin.lat, pin.lng]} radius={11} pathOptions={{ color: '#fff', weight: 3, fillColor: '#0e6b73', fillOpacity: 1 }} />}
         </MapContainer>
         {adding && (
-          <div className="pointer-events-none absolute inset-x-0 top-2 z-[1000] flex justify-center px-4">
-            <span className="rounded-full bg-white/95 px-3 py-1.5 text-sm font-medium shadow">Tap the map where the place is</span>
+          <div className="pointer-events-none absolute inset-x-0 top-3 z-[1000] flex justify-center px-4">
+            <span className="inline-flex items-center gap-2 rounded-md border border-ink/15 bg-white px-3 py-2 text-sm font-semibold shadow-[var(--shadow-float)]">
+              <MapPin aria-hidden="true" className="size-4 text-brand-700" />
+              Tap the map where the place is
+            </span>
           </div>
         )}
       </div>
 
-      <section className="flex-1 overflow-y-auto p-4 md:w-[440px] md:flex-none">
-        <BackLink />
-        <h1 className="mb-1 text-xl font-bold">Safe places</h1>
-        <p className="mb-3 text-sm text-slate-600">PGs, hostels, cafés, bus stops and ATMs, rated 1–5 for how safe women felt there.</p>
+      <section className="relative z-[1001] -mt-5 flex-1 overflow-y-auto rounded-t-[20px] bg-mist shadow-[var(--shadow-sheet)] md:mt-0 md:w-[440px] md:flex-none md:rounded-none md:border-l md:border-line md:shadow-none">
+        <div className="mx-auto max-w-xl space-y-4 px-4 pb-8 pt-3">
+          <BackLink />
+          <PageTitle intro="PGs, hostels, cafés, bus stops and ATMs, rated 1 to 5 for how safe women felt there.">Safe places</PageTitle>
 
-        {savedId && (
-          <p className="mb-3 rounded-xl bg-green-50 p-3 text-sm text-green-900">
-            Thanks! Your place was sent for review. <Link to={`/places/${savedId}`} className="font-semibold underline">View it</Link>
-          </p>
-        )}
-        {error && <p className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-
-        {adding ? (
-          <AddPlaceForm
-            pin={pin}
-            onCancel={() => (setAdding(false), setPin(null))}
-            onSaved={(id) => {
-              setAdding(false);
-              setPin(null);
-              setSavedId(id);
-              load();
-            }}
-          />
-        ) : (
-          <button type="button" onClick={() => (setAdding(true), setSavedId(null))} className="mb-3 h-12 w-full rounded-xl bg-indigo-700 font-semibold text-white">
-            + Add a place
-          </button>
-        )}
-
-        <div className="my-3 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter by type">
-          {[['all', { label: 'All', icon: '' }], ...Object.entries(PLACE_TYPES)].map(([t, cfg]) => (
-            <button key={t} type="button" aria-pressed={filter === t} onClick={() => setFilter(t)} className={`h-10 shrink-0 rounded-full border px-3 text-sm font-medium ${filter === t ? 'border-indigo-700 bg-indigo-50 text-indigo-800' : 'border-slate-300 bg-white text-slate-600'}`}>
-              {cfg.icon} {cfg.label}
-            </button>
-          ))}
-        </div>
-
-        {places === null && <p className="text-slate-500">Loading…</p>}
-        {places && !shown.length && <p className="rounded-xl bg-white p-3 text-sm text-slate-700">No places of this type yet. Be the first to add one.</p>}
-        <ul className="space-y-2">
-          {shown.map((p) => (
-            <li key={p.id}>
-              <Link to={`/places/${p.id}`} className="block rounded-xl bg-white p-3 shadow-sm">
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold">{PLACE_TYPES[p.type]?.icon} {p.name}</span>
-                  {p.status !== 'approved' && <StatusBadge status={p.status} />}
-                  {p.is_sample && <SampleBadge />}
-                  {p.created_by === user?.id && <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800">Yours</span>}
-                </span>
-                <span className="mt-1 flex items-center gap-2">
-                  <span className="text-sm text-slate-600">{PLACE_TYPES[p.type]?.label}</span>
-                  <Stars avg={p.avg_safety} count={p.rating_count} />
-                </span>
+          {savedId && (
+            <Notice tone="success">
+              Your place was sent for review.{' '}
+              <Link to={`/places/${savedId}`} className="font-semibold underline">
+                View it
               </Link>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-4 text-xs text-slate-500">Ratings are opinions of ARGUS users and may be incomplete. They don't guarantee safety.</p>
+            </Notice>
+          )}
+          {error && <Notice tone="error">{error}</Notice>}
+
+          {adding ? (
+            <AddPlaceForm
+              pin={pin}
+              onCancel={() => (setAdding(false), setPin(null))}
+              onSaved={(id) => {
+                setAdding(false);
+                setPin(null);
+                setSavedId(id);
+                load();
+              }}
+            />
+          ) : (
+            <Button block onClick={() => (setAdding(true), setSavedId(null))} icon={Plus}>
+              Add a place
+            </Button>
+          )}
+
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Filter by type">
+            <Chip selected={filter === 'all'} onClick={() => setFilter('all')}>
+              All
+            </Chip>
+            {Object.entries(PLACE_TYPES).map(([t, cfg]) => (
+              <Chip key={t} selected={filter === t} onClick={() => setFilter(t)} icon={iconFor(PLACE_ICONS, t)}>
+                {cfg.label}
+              </Chip>
+            ))}
+          </div>
+
+          {places === null && <Spinner />}
+          {places && !shown.length && <Empty icon={Star} title="No places of this type yet">Be the first to add one.</Empty>}
+          {shown.length > 0 && (
+            <List>
+              {shown.map((p) => (
+                <ListRow
+                  key={p.id}
+                  to={`/places/${p.id}`}
+                  icon={iconFor(PLACE_ICONS, p.type)}
+                  title={
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <span>{p.name}</span>
+                      {p.status !== 'approved' && <StatusBadge status={p.status} />}
+                      {p.is_sample && <SampleBadge />}
+                      {p.created_by === user?.id && <span className="rounded-md bg-brand-100 px-1.5 py-px text-xs font-semibold text-brand-800">Yours</span>}
+                    </span>
+                  }
+                  subtitle={
+                    <span className="flex flex-wrap items-center gap-x-2">
+                      <span>{PLACE_TYPES[p.type]?.label}</span>
+                      <Stars avg={p.avg_safety} count={p.rating_count} />
+                    </span>
+                  }
+                />
+              ))}
+            </List>
+          )}
+          <Fine className="px-1">Ratings are opinions of ARGUS users and may be incomplete. They don't guarantee safety.</Fine>
+        </div>
       </section>
     </div>
   );

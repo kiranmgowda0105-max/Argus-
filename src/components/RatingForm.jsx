@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { RATING_TAGS } from '../lib/config.js';
 import { saveRouteRating } from '../lib/trips.js';
+import { Star } from 'lucide-react';
+import { Button, Chip, Notice } from './ui.jsx';
 
 export default function RatingForm({ trip, onDone }) {
   const [rating, setRating] = useState(0);
@@ -29,10 +31,10 @@ export default function RatingForm({ trip, onDone }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-2xl bg-white p-4 shadow">
+    <form onSubmit={submit} className="space-y-4 -mx-4 border-y border-line bg-white sm:mx-0 sm:rounded-md sm:border-x p-4">
       <div>
-        <h2 className="text-lg font-bold">How safe did this route feel?</h2>
-        <p className="text-sm text-slate-600">Your rating helps other women choose safer routes. It is anonymous, and the first and last 300 m are never saved.</p>
+        <h2 className="display text-xl">How safe did this route feel?</h2>
+        <p className="mt-1 text-sm leading-snug text-ink/65">Your rating helps other women choose safer routes. It is anonymous, and the first and last 300 m are never saved.</p>
       </div>
       <div className="flex justify-center gap-1" role="radiogroup" aria-label="Rating">
         {[1, 2, 3, 4, 5].map((n) => (
@@ -43,23 +45,17 @@ export default function RatingForm({ trip, onDone }) {
             aria-checked={rating === n}
             aria-label={`${n} star${n > 1 ? 's' : ''}`}
             onClick={() => setRating(n)}
-            className={`h-14 w-14 text-4xl ${n <= rating ? 'text-amber-400' : 'text-slate-300'}`}
+            className="flex size-14 items-center justify-center rounded-md hover:bg-mist"
           >
-            ★
+            <Star aria-hidden="true" className={`size-9 ${n <= rating ? 'fill-[#e5a50a] text-[#e5a50a]' : 'text-ink/25'}`} strokeWidth={1.75} />
           </button>
         ))}
       </div>
       <div className="flex flex-wrap gap-2">
         {Object.entries(RATING_TAGS).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={tags.includes(id)}
-            onClick={() => toggle(id)}
-            className={`min-h-11 rounded-full border px-3 text-sm font-medium ${tags.includes(id) ? 'border-indigo-700 bg-indigo-50 text-indigo-800' : 'border-slate-300'}`}
-          >
+          <Chip key={id} selected={tags.includes(id)} onClick={() => toggle(id)}>
             {label}
-          </button>
+          </Chip>
         ))}
       </div>
       <textarea
@@ -68,16 +64,16 @@ export default function RatingForm({ trip, onDone }) {
         maxLength={500}
         rows={2}
         placeholder="Anything else? (private, only you can see this)"
-        className="w-full rounded-xl border border-slate-300 p-3"
+        className="w-full rounded-md border border-line p-3 text-base placeholder:text-ink/40 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
       />
-      {error && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-800">{error}</p>}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="flex gap-2">
-        <button type="submit" disabled={busy} className="h-12 flex-1 rounded-xl bg-indigo-700 font-semibold text-white disabled:opacity-60">
+        <Button type="submit" disabled={busy} className="flex-1">
           {busy ? 'Saving…' : 'Save rating'}
-        </button>
-        <button type="button" onClick={onDone} className="h-12 rounded-xl border border-slate-300 px-4 font-medium">
+        </Button>
+        <Button variant="secondary" onClick={onDone}>
           Skip
-        </button>
+        </Button>
       </div>
     </form>
   );

@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { CATEGORY_LABELS, CATEGORY_HELP, CATEGORY_COLORS } from '../lib/config.js';
+import { Camera, Send } from 'lucide-react';
+import { Button, Fine, Notice } from './ui.jsx';
 
 const CATEGORIES = Object.keys(CATEGORY_LABELS);
 
@@ -27,64 +29,83 @@ export default function ReportForm({ hasPin, busy, onSubmit }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-5">
       <fieldset>
-        <legend className="mb-2 text-sm font-medium text-slate-700">What is the problem?</legend>
+        <legend className="mb-2 px-1 font-bold">What is the problem?</legend>
         <div className="grid grid-cols-2 gap-2">
-          {CATEGORIES.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setCategory(c)}
-              aria-pressed={category === c}
-              className={`min-h-20 rounded-xl border-2 bg-white p-3 text-left ${category === c ? 'border-indigo-700 bg-indigo-50' : 'border-slate-200'}`}
-            >
-              <span className="flex items-center gap-1.5 font-semibold">
-                <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: CATEGORY_COLORS[c] }} />
-                {CATEGORY_LABELS[c]}
-              </span>
-              <span className="mt-1 block text-xs text-slate-600">{CATEGORY_HELP[c]}</span>
-            </button>
-          ))}
+          {CATEGORIES.map((c) => {
+            const on = category === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCategory(c)}
+                aria-pressed={on}
+                className={`min-h-20 rounded-md p-3 text-left transition-colors ${on ? 'border border-ink bg-ink text-white' : 'border border-ink/20 bg-white hover:border-ink/45'}`}
+              >
+                <span className="flex items-center gap-2 font-bold">
+                  <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: CATEGORY_COLORS[c] }} aria-hidden="true" />
+                  {CATEGORY_LABELS[c]}
+                </span>
+                <span className={`mt-1 block text-xs leading-snug ${on ? 'text-white/75' : 'text-ink/60'}`}>{CATEGORY_HELP[c]}</span>
+              </button>
+            );
+          })}
         </div>
       </fieldset>
 
       <label className="block">
-        <span className="mb-1 block text-sm font-medium text-slate-700">What happened? (optional)</span>
+        <span className="mb-1.5 block px-1 font-bold">
+          What happened? <span className="font-normal text-ink/55">(optional)</span>
+        </span>
         <textarea
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           maxLength={500}
           rows={3}
           placeholder="e.g. Streetlights off for the last week near the bus stop"
-          className="w-full rounded-xl border border-slate-300 bg-white p-3 text-base focus:border-indigo-600 focus:outline-none"
+          className="w-full rounded-md border border-line bg-white p-3 text-base placeholder:text-ink/40 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
         />
-        <span className="mt-1 flex justify-between text-xs text-slate-500">
+        <span className="mt-1 flex justify-between gap-3 px-1 text-xs text-ink/55">
           <span>No names, phone numbers or descriptions of people.</span>
-          <span>{comment.length}/500</span>
+          <span className="num shrink-0">{comment.length}/500</span>
         </span>
       </label>
 
       <div>
-        <span className="mb-1 block text-sm font-medium text-slate-700">Photo of the place (optional)</span>
-        <label className="flex min-h-12 cursor-pointer items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-white px-4 font-medium text-slate-700">
-          {photo ? 'Change photo' : '📷 Add a photo'}
-          <input type="file" accept="image/*" onChange={pickPhoto} className="sr-only" />
-        </label>
-        {preview && (
-          <div className="mt-2 flex items-start gap-3">
-            <img src={preview} alt="Selected" className="h-24 w-24 rounded-lg object-cover" />
-            <button type="button" onClick={() => pickPhoto({ target: { files: [] } })} className="h-10 rounded-lg px-3 text-sm text-red-700">Remove</button>
+        <span className="mb-1.5 block px-1 font-bold">
+          Photo of the place <span className="font-normal text-ink/55">(optional)</span>
+        </span>
+        {preview ? (
+          <div className="flex items-center gap-3 rounded-md bg-white p-2">
+            <img src={preview} alt="Selected" className="size-20 rounded-lg object-cover" />
+            <label className="cursor-pointer text-sm font-semibold text-brand-700 underline">
+              Change
+              <input type="file" accept="image/*" onChange={pickPhoto} className="sr-only" />
+            </label>
+            <Button variant="quiet" size="sm" onClick={() => pickPhoto({ target: { files: [] } })} className="ml-auto text-risk">
+              Remove
+            </Button>
           </div>
+        ) : (
+          <label className="flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-ink/30 bg-white px-4 font-semibold text-ink/75 hover:bg-mist/60">
+            <Camera aria-hidden="true" className="size-5 text-brand-700" />
+            Add a photo
+            <input type="file" accept="image/*" onChange={pickPhoto} className="sr-only" />
+          </label>
         )}
-        <p className="mt-1 text-xs text-slate-500">Photograph the place, not people's faces. The photo is shrunk and its location data removed before upload.</p>
+        <p className="mt-1.5 px-1 text-xs leading-relaxed text-ink/55">
+          Photograph the place, not people's faces. The photo is shrunk and its location data removed before upload.
+        </p>
       </div>
 
-      {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-      <button type="submit" disabled={busy} className="h-12 w-full rounded-xl bg-indigo-700 text-lg font-semibold text-white disabled:opacity-60">
-        {busy ? 'Sending…' : 'Send report'}
-      </button>
-      <p className="text-xs text-slate-500">Reports are checked by a moderator before they appear on the map or affect route scores.</p>
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="space-y-2">
+        <Button type="submit" disabled={busy} block size="lg" icon={busy ? undefined : Send}>
+          {busy ? 'Sending…' : 'Send report'}
+        </Button>
+        <Fine className="px-1">Reports are checked by a moderator before they appear on the map or affect route scores.</Fine>
+      </div>
     </form>
   );
 }

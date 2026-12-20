@@ -17,12 +17,12 @@ export default function UpdatePrompt() {
 
   if (!needRefresh) return null;
   return (
-    <div role="status" className="fixed inset-x-2 top-16 z-[3000] mx-auto flex max-w-md items-center gap-2 rounded-xl bg-slate-900 p-3 text-sm text-white shadow-lg">
-      <span className="flex-1">New version available.</span>
-      <button type="button" onClick={() => updateServiceWorker(true)} className="h-10 rounded-lg bg-white px-4 font-semibold text-slate-900">
+    <div role="status" className="fixed inset-x-3 top-[calc(env(safe-area-inset-top,0px)+4rem)] z-[3000] mx-auto flex max-w-md items-center gap-2 rounded-md bg-ink p-3 pl-4 text-sm text-white shadow-[var(--shadow-float)]">
+      <span className="flex-1 font-medium">A new version of ARGUS is ready.</span>
+      <button type="button" onClick={() => updateServiceWorker(true)} className="min-h-10 rounded-md bg-white px-4 font-semibold text-ink">
         Refresh
       </button>
-      <button type="button" onClick={() => setNeedRefresh(false)} className="h-10 rounded-lg px-3 text-slate-300">
+      <button type="button" onClick={() => setNeedRefresh(false)} className="min-h-10 rounded-md px-3 text-white/70">
         Later
       </button>
     </div>

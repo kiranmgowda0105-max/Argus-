@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
 import BottomNav from './components/BottomNav.jsx';
 import UpdatePrompt from './components/UpdatePrompt.jsx';
@@ -9,6 +9,8 @@ import Help from './pages/Help.jsx';
 import Helplines from './pages/Helplines.jsx';
 import { AuthProvider, useAuth } from './hooks/useAuth.jsx';
 import { supabaseConfigured } from './lib/supabase.js';
+import { Compass, Lock } from 'lucide-react';
+import { ButtonLink, Empty, Page, Spinner } from './components/ui.jsx';
 
 // Pages load only when first opened (smaller first download on mobile data). Login, Register and
 // the Help/Helplines pages stay in the main file so they open instantly, even on a bad connection.
@@ -50,10 +52,11 @@ const Privacy = lazyPage(() => import('./pages/Privacy.jsx'));
 
 function NotFound() {
   return (
-    <div className="p-6 text-center">
-      <p className="mb-4 text-lg">Page not found.</p>
-      <Link to="/" className="inline-block rounded-xl bg-indigo-700 px-5 py-3 font-semibold text-white">Go home</Link>
-    </div>
+    <Page>
+      <Empty icon={Compass} title="Page not found" action={<ButtonLink to="/" className="mt-2">Go to route planner</ButtonLink>}>
+        The link may be old or mistyped.
+      </Empty>
+    </Page>
   );
 }
 
@@ -61,7 +64,7 @@ function NotFound() {
 function Protected({ children }) {
   const { user, loading } = useAuth();
   const location = useLocation();
-  if (loading) return <p className="p-6 text-slate-500">Loading…</p>;
+  if (loading) return <Page><Spinner /></Page>;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return children;
 }
@@ -69,8 +72,8 @@ function Protected({ children }) {
 // Admin pages. (The database enforces this too: RLS lets only admins see or moderate pending items.)
 function AdminOnly({ children }) {
   const { isAdmin, profileLoading } = useAuth();
-  if (profileLoading) return <p className="p-6 text-slate-500">Loading…</p>;
-  if (!isAdmin) return <p className="p-6 text-slate-700">This page is for moderators only.</p>;
+  if (profileLoading) return <Page><Spinner /></Page>;
+  if (!isAdmin) return <Page><Empty icon={Lock} title="For moderators only" /></Page>;
   return children;
 }
 
@@ -78,7 +81,7 @@ function ConfigMissing() {
   return (
     <div className="mx-auto max-w-md p-6">
       <h1 className="mb-2 text-xl font-bold">Setup needed</h1>
-      <p className="text-slate-700">
+      <p className="text-ink/75">
         <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> are missing. Add them to <code>.env</code> and restart <code>npm run dev</code>.
       </p>
     </div>
@@ -92,7 +95,7 @@ export default function App() {
       <div className="flex h-full flex-col">
         <Navbar />
         <main className="min-h-0 flex-1">
-          <Suspense fallback={<p className="p-6 text-slate-500">Loading…</p>}>
+          <Suspense fallback={<Page><Spinner /></Page>}>
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />

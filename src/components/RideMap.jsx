@@ -33,7 +33,7 @@ export default function RideMap({ route, alternatives = [], me, dest, follow = f
       {route?.length > 1 && (
         <>
           <Polyline positions={route.map(toLatLng)} pathOptions={{ color: '#ffffff', weight: thick ? 14 : 10, opacity: 0.9 }} />
-          <Polyline positions={route.map(toLatLng)} pathOptions={{ color: '#4338ca', weight: thick ? 9 : 6, opacity: 0.95 }} />
+          <Polyline positions={route.map(toLatLng)} pathOptions={{ color: '#0e6b73', weight: thick ? 9 : 6, opacity: 0.95 }} />
         </>
       )}
       {dest && (

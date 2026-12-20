@@ -1,6 +1,7 @@
 // Trusted contacts: add parents / guardians, send them a Telegram link, see who is linked, test it.
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Check, Copy, MessageCircle, MessageSquare, Route, Send, Share2, Trash2, UserPlus } from 'lucide-react';
+import { Button, ButtonLink, Fine, Notice, Page, PageHeader, Spinner, inputClass } from '../components/ui.jsx';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { TRIP } from '../lib/config.js';
 import {
@@ -63,58 +64,69 @@ function ContactCard({ contact, myName, onChanged }) {
     }
   }
 
+  const initial = contact.name.trim().charAt(0).toUpperCase();
   return (
-    <li className="rounded-2xl bg-white p-4 shadow-sm">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate text-lg font-semibold">{contact.name}</p>
-          <p className="text-sm text-slate-600">{[contact.relation, contact.phone].filter(Boolean).join(' · ') || ' '}</p>
+    <li className="p-4">
+      <div className="flex items-center gap-3">
+        <span
+          className={`flex size-11 shrink-0 items-center justify-center rounded-full text-lg font-bold ${linked ? 'bg-safe text-white' : 'border border-ink/20 text-ink/60'}`}
+          aria-hidden="true"
+        >
+          {initial}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-lg font-bold leading-tight">{contact.name}</p>
+          <p className="truncate text-sm text-ink/60">{[contact.relation, contact.phone].filter(Boolean).join(', ') || '\u00a0'}</p>
         </div>
         {linked ? (
-          <span className="shrink-0 rounded-full bg-green-100 px-3 py-1 text-sm font-semibold text-green-800">✓ Linked</span>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-safe-soft px-2 py-1 text-xs font-semibold text-safe">
+            <Check aria-hidden="true" className="size-3.5" strokeWidth={3} /> Linked
+          </span>
         ) : (
-          <span className="shrink-0 rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900">Not linked yet</span>
+          <span className="shrink-0 rounded-md bg-caution-soft px-2 py-1 text-xs font-semibold text-[#5c3700]">Not linked yet</span>
         )}
       </div>
 
       {linked ? (
         <div className="mt-3 flex gap-2">
-          <button type="button" onClick={test} disabled={busy} className="h-12 flex-1 rounded-xl bg-indigo-700 font-semibold text-white disabled:opacity-60">
+          <Button onClick={test} disabled={busy} className="flex-1" icon={Send}>
             {busy ? 'Sending…' : 'Send test message'}
-          </button>
-          <button type="button" onClick={remove} className="h-12 rounded-xl border border-slate-300 px-4 text-sm font-medium text-red-700">
-            Remove
-          </button>
+          </Button>
+          <Button variant="danger" onClick={remove} aria-label={`Remove ${contact.name}`} icon={Trash2} />
         </div>
       ) : (
         <>
-          <p className="mt-2 text-sm text-slate-700">
-            Send {contact.name} this link. They open it, press <b>Start</b> in Telegram, and this card turns green.
+          <p className="mt-3 text-sm leading-relaxed text-ink/70">
+            Send {contact.name} this link. They open it, press <b className="text-ink">Start</b> in Telegram, and this contact turns green.
           </p>
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <a href={whatsappLink(contact, text)} target="_blank" rel="noreferrer" className="flex h-12 items-center justify-center rounded-xl bg-green-600 font-semibold text-white">
+            <ButtonLink href={whatsappLink(contact, text)} external variant="safe" icon={MessageCircle}>
               WhatsApp
-            </a>
-            <button type="button" onClick={copy} className="h-12 rounded-xl border border-slate-300 font-semibold">
+            </ButtonLink>
+            <Button variant="secondary" onClick={copy} icon={Copy}>
               Copy link
-            </button>
+            </Button>
             {contact.phone && (
-              <a href={smsLink(contact, text)} className="flex h-12 items-center justify-center rounded-xl border border-slate-300 font-semibold">
+              <ButtonLink href={smsLink(contact, text)} variant="secondary" icon={MessageSquare}>
                 SMS
-              </a>
+              </ButtonLink>
             )}
             {typeof navigator !== 'undefined' && navigator.share && (
-              <button type="button" onClick={share} className="h-12 rounded-xl border border-slate-300 font-semibold">
-                Share…
-              </button>
+              <Button variant="secondary" onClick={share} icon={Share2}>
+                Share
+              </Button>
             )}
-            <button type="button" onClick={remove} className="h-12 rounded-xl border border-slate-300 text-sm font-medium text-red-700">
+            <Button variant="danger" onClick={remove} icon={Trash2}>
               Remove
-            </button>
+            </Button>
           </div>
         </>
       )}
-      {msg && <p className={`mt-2 break-all rounded-lg p-2 text-sm ${msg.ok ? 'bg-green-50 text-green-900' : 'bg-red-50 text-red-800'}`}>{msg.text}</p>}
+      {msg && (
+        <Notice tone={msg.ok ? 'success' : 'error'} className="mt-3 break-all">
+          {msg.text}
+        </Notice>
+      )}
     </li>
   );
 }
@@ -144,22 +156,25 @@ function AddContactForm({ onAdded }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-      <h2 className="font-semibold">Add a trusted contact</h2>
-      <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Name, e.g. Amma" className="h-12 w-full rounded-xl border border-slate-300 px-4" />
+    <form onSubmit={submit} className="space-y-3 -mx-4 border-y border-line bg-white sm:mx-0 sm:rounded-md sm:border-x p-4">
+      <h2 className="flex items-center gap-2 font-bold">
+        <UserPlus aria-hidden="true" className="size-5 text-brand-700" />
+        Add a trusted contact
+      </h2>
+      <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} aria-label="Name" placeholder="Name, e.g. Amma" className={inputClass} />
       <div className="grid grid-cols-2 gap-2">
-        <select value={relation} onChange={(e) => setRelation(e.target.value)} className="h-12 rounded-xl border border-slate-300 bg-white px-3" aria-label="Relation">
+        <select value={relation} onChange={(e) => setRelation(e.target.value)} className={inputClass} aria-label="Relation">
           {RELATIONS.map((r) => (
             <option key={r}>{r}</option>
           ))}
         </select>
-        <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={20} placeholder="Phone (optional)" className="h-12 rounded-xl border border-slate-300 px-3" />
+        <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={20} aria-label="Phone (optional)" placeholder="Phone (optional)" className={inputClass} />
       </div>
-      <p className="text-xs text-slate-500">The phone number is only used for your WhatsApp/SMS share button. Alerts are sent through Telegram.</p>
-      {error && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-800">{error}</p>}
-      <button type="submit" disabled={busy} className="h-12 w-full rounded-xl bg-indigo-700 font-semibold text-white disabled:opacity-60">
+      <Fine>The phone number is only used for your WhatsApp and SMS share buttons. Alerts are sent through Telegram.</Fine>
+      {error && <Notice tone="error">{error}</Notice>}
+      <Button type="submit" disabled={busy} block>
         {busy ? 'Adding…' : 'Add contact'}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -185,43 +200,41 @@ export default function Contacts() {
   const linkedCount = contacts?.filter(isLinked).length ?? 0;
 
   return (
-    <div className="mx-auto h-full max-w-lg space-y-4 overflow-y-auto p-4">
-      <div>
-        <h1 className="text-2xl font-bold">Trusted contacts</h1>
-        <p className="text-slate-700">
-          Parents or guardians who get your ride details, live location link, arrival message and alerts on <b>Telegram</b> (free).
-        </p>
-      </div>
-      {!BOT_USERNAME && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">VITE_TELEGRAM_BOT_USERNAME is not set in .env, so links can't be made.</p>}
-      {error && <p className="rounded-xl bg-red-50 p-3 text-red-800">{error}</p>}
-      {contacts === null && !error && <p className="text-slate-500">Loading…</p>}
+    <Page>
+      <PageHeader
+        title="Trusted contacts"
+        back="/help"
+        backLabel="Help"
+        intro="Parents or guardians who get your ride details, live location link, arrival message and alerts on Telegram (free)."
+      />
+      {!BOT_USERNAME && <Notice tone="error">VITE_TELEGRAM_BOT_USERNAME is not set in .env, so links can't be made.</Notice>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {contacts === null && !error && <Spinner />}
 
       {contacts?.length > 0 && (
-        <>
-          <p className={`rounded-xl p-3 text-sm ${linkedCount ? 'bg-green-50 text-green-900' : 'bg-amber-50 text-amber-900'}`}>
+        <section className="space-y-2">
+          <Notice tone={linkedCount ? 'success' : 'warn'}>
             {linkedCount
               ? `${linkedCount} of ${contacts.length} contact${contacts.length > 1 ? 's' : ''} will get alerts.`
               : 'Nobody is linked yet, so nobody would get your alerts. Send them the link.'}
-          </p>
-          <ul className="space-y-3">
+          </Notice>
+          <ul className="divide-y divide-line -mx-4 border-y border-line bg-white sm:mx-0 sm:rounded-md sm:border-x">
             {contacts.map((c) => (
               <ContactCard key={c.id} contact={c} myName={profile?.name} onChanged={load} />
             ))}
           </ul>
-        </>
+        </section>
       )}
 
       {contacts && contacts.length < TRIP.maxContacts && <AddContactForm onAdded={load} />}
-      {contacts && contacts.length >= TRIP.maxContacts && <p className="text-sm text-slate-600">You can add up to {TRIP.maxContacts} contacts.</p>}
+      {contacts && contacts.length >= TRIP.maxContacts && <Fine className="px-1">You can add up to {TRIP.maxContacts} contacts.</Fine>}
 
       {linkedCount > 0 && (
-        <Link to="/" className="flex h-12 items-center justify-center rounded-xl border-2 border-indigo-700 font-semibold text-indigo-800">
-          Plan a route and start a ride →
-        </Link>
+        <ButtonLink to="/" variant="secondary" block icon={Route}>
+          Plan a route and start a ride
+        </ButtonLink>
       )}
-      <p className="pb-4 text-xs text-slate-500">
-        Contacts can stop all messages at any time by sending /stop to the bot or blocking it. ARGUS never messages the police.
-      </p>
-    </div>
+      <Fine className="px-1">Contacts can stop all messages at any time by sending /stop to the bot or blocking it. ARGUS never messages the police.</Fine>
+    </Page>
   );
 }

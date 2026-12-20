@@ -12,54 +12,66 @@ import { DEFAULT_SAFETY_WEIGHT, SCORE_DISCLAIMER } from '../lib/config.js';
 import { useScoringData } from '../hooks/useScoringData.js';
 import { fetchApprovedReports, heatPoints } from '../lib/reports.js';
 import { saveDraft } from '../lib/trips.js';
+import { Car, Check, Flame, Footprints, MapPin, Search, ShieldCheck } from 'lucide-react';
+import { Button, Fine, Notice, Segmented } from '../components/ui.jsx';
+import { SampleBadge } from '../components/Badges.jsx';
 
 const EMPTY = { text: '', options: [], selected: null };
 const PROFILES = [
-  { id: 'foot-walking', label: 'Walk' },
-  { id: 'driving-car', label: 'Drive' },
+  { value: 'foot-walking', label: 'Walk', icon: Footprints },
+  { value: 'driving-car', label: 'Drive', icon: Car },
 ];
 
 function EnvStatus({ status }) {
   if (status.state === 'loading') {
     return (
-      <p className="rounded-xl bg-sky-50 p-3 text-sm text-sky-900">
-        Loading street data (police, lighting, open places)… {status.loaded}/{status.total} map areas
-      </p>
+      <Notice tone="info">
+        Loading street data (police, lighting, open places): {status.loaded} of {status.total} map areas
+      </Notice>
     );
   }
   if (status.state === 'partial') {
     return (
-      <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-        OpenStreetMap is busy, so street data is missing for {status.total - status.loaded} of {status.total} map areas.
-        Police, lighting and open-place bonuses may be lower than they should be. Search again in a few minutes.
-      </p>
+      <Notice tone="warn">
+        OpenStreetMap is busy, so street data is missing for {status.total - status.loaded} of {status.total} map areas. Police, lighting and
+        open-place bonuses may be lower than they should be. Search again in a few minutes.
+      </Notice>
     );
   }
   return null;
 }
 
-function PlaceField({ label, placeholder, field, onChange, onPick }) {
+// One of the two stacked place inputs. The dot on the left matches the start / end marker on the map.
+function PlaceField({ id, label, placeholder, field, onChange, onPick, dot }) {
   return (
     <div>
-      <label className="mb-1 block text-sm font-medium text-slate-700">{label}</label>
-      <input
-        value={field.text}
-        onChange={(e) => onChange({ text: e.target.value, options: [], selected: null })}
-        placeholder={placeholder}
-        className="h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-base focus:border-indigo-600 focus:outline-none"
-      />
-      {field.selected && <p className="mt-1 truncate text-xs text-green-700">✓ {field.selected.fullName}</p>}
+      <div className="flex items-center gap-3 px-3">
+        <span className={`size-3 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
+        <label htmlFor={id} className="w-9 shrink-0 text-sm font-semibold text-ink/60">{label}</label>
+        <input
+          id={id}
+          value={field.text}
+          onChange={(e) => onChange({ text: e.target.value, options: [], selected: null })}
+          placeholder={placeholder}
+          autoComplete="off"
+          enterKeyHint="search"
+          className="h-12 min-w-0 flex-1 bg-transparent text-base text-ink placeholder:text-ink/40 focus:outline-none"
+        />
+        {field.selected && <Check aria-label="Place found" className="size-5 shrink-0 text-safe" strokeWidth={2.5} />}
+      </div>
+      {field.selected && <p className="-mt-1.5 truncate pb-2 pl-[4.25rem] pr-3 text-xs text-ink/55">{field.selected.fullName}</p>}
       {field.options.length > 1 && (
-        <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50 p-2">
-          <p className="px-2 pb-1 text-sm font-medium text-amber-900">Which one did you mean?</p>
+        <div className="mx-2 mb-2 rounded-md bg-caution-soft p-1.5">
+          <p className="px-2 py-1 text-sm font-semibold text-[#5c3700]">Which one did you mean?</p>
           {field.options.map((opt, i) => (
             <button
               key={i}
               type="button"
               onClick={() => onPick(opt)}
-              className="block min-h-12 w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-amber-100"
+              className="flex min-h-12 w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-white/70"
             >
-              {opt.fullName}
+              <MapPin aria-hidden="true" className="size-4 shrink-0 text-caution" />
+              <span className="min-w-0">{opt.fullName}</span>
             </button>
           ))}
         </div>
@@ -198,14 +210,17 @@ export default function Home() {
 
   return (
     <div className="flex h-full flex-col md:flex-row">
-      <div className="relative h-[45vh] shrink-0 md:h-full md:flex-1">
+      <div className="relative h-[40vh] shrink-0 md:h-full md:flex-1">
         <button
           type="button"
           onClick={() => setShowHeat((v) => !v)}
           aria-pressed={showHeat}
-          className="absolute right-2 top-2 z-[1000] h-11 rounded-full bg-white px-4 text-sm font-semibold shadow"
+          className={`absolute right-3 top-3 z-[1000] inline-flex min-h-11 items-center gap-2 rounded-md border px-3.5 text-sm font-semibold shadow-[var(--shadow-float)] transition-colors ${
+            showHeat ? 'border-ink bg-ink text-white' : 'border-ink/20 bg-white text-ink'
+          }`}
         >
-          {showHeat ? '🔥 Heatmap on' : 'Heatmap off'}
+          <Flame aria-hidden="true" className={`size-4 ${showHeat ? 'text-[#ffb27a]' : 'text-ink/50'}`} />
+          {showHeat ? 'Reports heatmap on' : 'Reports heatmap off'}
         </button>
         <MapView
           heatPoints={showHeat ? heat : []}
@@ -219,78 +234,78 @@ export default function Home() {
         />
       </div>
 
-      <section className="flex-1 overflow-y-auto p-4 md:w-[440px] md:flex-none">
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <PlaceField label="From" placeholder="e.g. Koramangala" field={from} onChange={setFrom} onPick={(p) => pick('from', p)} />
-          <PlaceField label="To" placeholder="e.g. MG Road" field={to} onChange={setTo} onPick={(p) => pick('to', p)} />
-          <DepartureTime value={departAt} onChange={setDepartAt} />
+      <section className="relative z-[1001] -mt-5 flex-1 overflow-y-auto rounded-t-[20px] bg-mist shadow-[var(--shadow-sheet)] md:mt-0 md:w-[440px] md:flex-none md:rounded-none md:border-l md:border-line md:shadow-none">
+        <div className="mx-auto max-w-xl space-y-4 px-4 pb-8 pt-2.5">
+          <div className="mx-auto h-1.5 w-10 rounded-full bg-ink/15 md:hidden" aria-hidden="true" />
+          <h1 className="display text-[1.75rem] leading-tight">Where are you going?</h1>
 
-          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Travel mode">
-            {PROFILES.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => changeProfile(p.id)}
-                className={`h-12 rounded-xl border font-medium ${profile === p.id ? 'border-indigo-700 bg-indigo-50 text-indigo-800' : 'border-slate-300 bg-white'}`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
-          <button type="submit" disabled={busy} className="h-12 w-full rounded-xl bg-indigo-700 text-lg font-semibold text-white disabled:opacity-60">
-            {status === 'geocoding' ? 'Finding places…' : status === 'routing' ? 'Finding routes…' : 'Search routes'}
-          </button>
-        </form>
-
-        {error && <p className="mt-4 rounded-xl bg-red-50 p-3 text-red-800">{error}</p>}
-
-        {scored.length > 0 && (
-          <div className="mt-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-semibold">{scored.length} route{scored.length > 1 ? 's' : ''} found</h2>
-              {usesSample && <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700">Includes sample data</span>}
-            </div>
-            {note && <p className="rounded-xl bg-slate-100 p-3 text-sm text-slate-700">{note}</p>}
-            {dataError && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{dataError}</p>}
-            <EnvStatus status={envStatus} />
-
-            <div className="space-y-2">
-              {scored.map((r, i) => (
-                <RouteCard
-                  key={r.id}
-                  route={r}
-                  index={i}
-                  color={ROUTE_COLORS[i % ROUTE_COLORS.length]}
-                  fastest={r.id === rec.fastestId}
-                  safest={scored.length > 1 && r.id === rec.safestId}
-                  recommended={scored.length > 1 && r.id === rec.recommendedId}
-                  selected={r.id === selectedId}
-                  onSelect={() => setSelectedId(r.id)}
-                />
-              ))}
+          <form onSubmit={handleSubmit} className="space-y-3">
+            <div className="divide-y divide-line rounded-md border border-ink/20 bg-white focus-within:border-ink">
+              <PlaceField id="from" label="From" placeholder="e.g. Koramangala" field={from} onChange={setFrom} onPick={(p) => pick('from', p)} dot="bg-white ring-[3px] ring-inset ring-safe" />
+              <PlaceField id="to" label="To" placeholder="e.g. MG Road" field={to} onChange={setTo} onPick={(p) => pick('to', p)} dot="bg-risk" />
             </div>
 
-            {selected && from.selected && to.selected && (
-              <button type="button" onClick={startRide} className="h-14 w-full rounded-xl bg-green-700 text-lg font-bold text-white shadow">
-                🛡️ Start Ride Mode on Route {selectedIndex + 1}
-              </button>
-            )}
+            <DepartureTime value={departAt} onChange={setDepartAt} />
+            <Segmented label="Travel mode" options={PROFILES} value={profile} onChange={changeProfile} />
 
-            {scored.length > 1 && (
-              <SafetySlider
-                value={safetyWeight}
-                onChange={setSafetyWeight}
-                routes={scored}
-                recommendedId={rec.recommendedId}
-                fastestId={rec.fastestId}
-              />
-            )}
+            <Button type="submit" disabled={busy} block size="lg" icon={busy ? undefined : Search}>
+              {busy && <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />}
+              {status === 'geocoding' ? 'Finding places…' : status === 'routing' ? 'Finding routes…' : 'Find safer routes'}
+            </Button>
+          </form>
 
-            {selected && <WhyPanel route={selected} index={selectedIndex} />}
-            {!selected && <p className="text-xs text-slate-500">{SCORE_DISCLAIMER}</p>}
-          </div>
-        )}
+          {error && <Notice tone="error">{error}</Notice>}
+
+          {scored.length > 0 && (
+            <div className="space-y-3 pt-1">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="display text-lg">
+                  {scored.length} route{scored.length > 1 ? 's' : ''} found
+                </h2>
+                {usesSample && <SampleBadge>Includes sample data</SampleBadge>}
+              </div>
+              {note && <Notice tone="info">{note}</Notice>}
+              {dataError && <Notice tone="error">{dataError}</Notice>}
+              <EnvStatus status={envStatus} />
+
+              <ul className="-mx-4 divide-y divide-line border-y border-line bg-white sm:mx-0 sm:overflow-hidden sm:rounded-md sm:border-x">
+                {scored.map((r, i) => (
+                  <RouteCard
+                    key={r.id}
+                    route={r}
+                    index={i}
+                    color={ROUTE_COLORS[i % ROUTE_COLORS.length]}
+                    fastest={r.id === rec.fastestId}
+                    safest={scored.length > 1 && r.id === rec.safestId}
+                    recommended={scored.length > 1 && r.id === rec.recommendedId}
+                    selected={r.id === selectedId}
+                    onSelect={() => setSelectedId(r.id)}
+                  />
+                ))}
+              </ul>
+
+              {selected && from.selected && to.selected && (
+                <Button onClick={startRide} block size="lg" variant="safe" icon={ShieldCheck}>
+                  Start Ride Mode on route {selectedIndex + 1}
+                </Button>
+              )}
+
+              {scored.length > 1 && (
+                <SafetySlider value={safetyWeight} onChange={setSafetyWeight} routes={scored} recommendedId={rec.recommendedId} fastestId={rec.fastestId} />
+              )}
+
+              {selected && <WhyPanel route={selected} index={selectedIndex} />}
+              {!selected && <Fine>{SCORE_DISCLAIMER}</Fine>}
+            </div>
+          )}
+
+          {scored.length === 0 && !error && status === 'idle' && (
+            <p className="text-sm leading-relaxed text-ink/60">
+              ARGUS compares the routes between two places and scores each one from 0 to 100 using community reports, police stations,
+              street lighting and busy places along the way.
+            </p>
+          )}
+        </div>
       </section>
     </div>
   );

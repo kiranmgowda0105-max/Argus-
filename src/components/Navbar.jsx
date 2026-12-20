@@ -1,24 +1,26 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth.jsx';
+import Logo from './Logo.jsx';
 
+// Paper-coloured top bar with a hairline: the mark on the left, your profile on the right. Log out lives in Profile.
 export default function Navbar() {
-  const { user, profile, isAdmin, signOut } = useAuth();
+  const { user, profile, isAdmin } = useAuth();
+  const initial = (profile?.name || user?.email || '?').trim().charAt(0).toUpperCase();
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 bg-indigo-700 px-4 text-white shadow">
-      <Link to="/" className="flex h-10 items-center text-xl font-bold tracking-wide">ARGUS</Link>
-      <span className="hidden text-sm text-indigo-200 sm:inline">Safer routes in Bengaluru</span>
-      {user && (
-        <div className="ml-auto flex items-center gap-2">
-          <Link to="/profile" className="flex h-10 max-w-[10rem] items-center gap-1 truncate rounded-lg px-2 text-sm text-indigo-100 hover:bg-indigo-600" aria-label="Profile">
-            <span aria-hidden="true">👤</span>
-            <span className="hidden truncate sm:inline">{profile?.name || user.email}</span>
+    <header className="shrink-0 border-b border-line bg-mist" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+      <div className="flex h-14 items-center gap-3 px-4">
+        <Link to="/" className="flex min-h-11 items-center" aria-label="ARGUS home">
+          <Logo />
+        </Link>
+        <span className="hidden text-sm text-ink/55 md:inline">Safer routes in Bengaluru</span>
+        {user && (
+          <Link to="/profile" aria-label="Your profile" className="ml-auto flex min-h-11 items-center gap-2.5 rounded-md py-1 pl-2 pr-1 hover:bg-line/50">
+            {isAdmin && <span className="text-xs font-semibold text-ink/55">Admin</span>}
+            <span className="hidden max-w-[12rem] truncate text-sm font-semibold md:inline">{profile?.name || user.email}</span>
+            <span className="flex size-9 items-center justify-center rounded-full bg-ink text-sm font-bold text-white">{initial}</span>
           </Link>
-          {isAdmin && <span className="rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-amber-950">Admin</span>}
-          <button type="button" onClick={signOut} className="h-10 rounded-lg px-3 text-sm font-medium hover:bg-indigo-600">
-            Log out
-          </button>
-        </div>
-      )}
+        )}
+      </div>
     </header>
   );
 }

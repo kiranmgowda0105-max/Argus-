@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth.jsx';
+import { LifeBuoy } from 'lucide-react';
 import { AuthCard, Field, SubmitButton } from '../components/AuthForm.jsx';
+import { ButtonLink, Notice } from '../components/ui.jsx';
 
 export default function Login() {
   const { user, signIn } = useAuth();
@@ -26,20 +28,23 @@ export default function Login() {
   }
 
   return (
-    <AuthCard title="Log in">
-      {location.state?.deleted && <p className="mb-4 rounded-xl bg-green-50 p-3 text-sm text-green-900">Your account was deleted. Thank you for using ARGUS.</p>}
+    <AuthCard title="Welcome back" intro="Safer routes and Ride Mode in Bengaluru">
+      {location.state?.deleted && <Notice tone="success" className="mb-4">Your account was deleted.</Notice>}
       <form onSubmit={handleSubmit} className="space-y-4">
         <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+        {error && <Notice tone="error">{error}</Notice>}
         <SubmitButton busy={busy}>{busy ? 'Logging in…' : 'Log in'}</SubmitButton>
       </form>
-      <p className="mt-5 text-center text-sm">
-        New here? <Link to="/register" className="font-semibold text-indigo-700">Create an account</Link>
+      <p className="mt-5 text-center text-sm text-ink/70">
+        New to ARGUS? <Link to="/register" className="font-semibold text-brand-700 underline-offset-2 hover:underline">Create an account</Link>
       </p>
-      <Link to="/help" className="mt-4 flex h-12 items-center justify-center rounded-xl border border-red-700 font-semibold text-red-700">
-        🆘 Helplines &amp; your rights (no login)
-      </Link>
+      <div className="mt-5 border-t border-line pt-5">
+        <ButtonLink to="/help" variant="secondary" block icon={LifeBuoy}>
+          Helplines and your rights
+        </ButtonLink>
+        <p className="mt-2 text-center text-xs text-ink/55">No login needed</p>
+      </div>
     </AuthCard>
   );
 }

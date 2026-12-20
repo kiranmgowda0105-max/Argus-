@@ -1,5 +1,6 @@
 import { CATEGORY_LABELS, SCORE_DISCLAIMER } from '../lib/config.js';
 import { bandFor } from '../lib/scoring.js';
+import { SampleBadge } from './Badges.jsx';
 
 const signed = (n) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(1)}`;
 const pct = (x) => `${Math.round(x * 100)}%`;
@@ -33,16 +34,13 @@ function envLine(f, night) {
   }
 }
 
-const SampleBadge = () => (
-  <span className="ml-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">Sample data</span>
-);
 
 function Row({ points, tone, children }) {
-  const color = tone ?? (points > 0.05 ? 'text-green-700' : points < -0.05 ? 'text-red-700' : 'text-slate-500');
+  const color = tone ?? (points > 0.05 ? 'text-safe' : points < -0.05 ? 'text-risk' : 'text-ink/45');
   return (
-    <li className="flex gap-2">
-      <span className={`w-14 shrink-0 text-right font-mono font-semibold ${color}`}>{points === null ? '' : signed(points)}</span>
-      <span>{children}</span>
+    <li className="flex gap-3 py-2">
+      <span className={`num w-11 shrink-0 font-bold ${color}`}>{points === null ? '' : signed(points)}</span>
+      <span className="min-w-0 flex-1 leading-snug">{children}</span>
     </li>
   );
 }
@@ -57,22 +55,29 @@ export default function WhyPanel({ route, index }) {
   const anySample = reports.some((f) => f.isSample) || ratings?.isSample;
 
   return (
-    <section className={`rounded-xl p-4 ${band.soft}`} aria-labelledby="why-title">
-      <div className="flex items-baseline justify-between gap-2">
-        <h3 id="why-title" className="font-semibold">Why Route {index + 1}?</h3>
-        <span className={`font-bold ${band.text}`}>{Math.round(s.score)}/100 · {band.label}</span>
+    <section className="-mx-4 border-y border-line bg-white sm:mx-0 sm:rounded-md sm:border-x" aria-labelledby="why-title">
+      <div className="flex items-end justify-between gap-3 border-b border-line px-4 pb-3 pt-4">
+        <div>
+          <h3 id="why-title" className="display text-lg leading-tight">How route {index + 1} was scored</h3>
+          {s.timeBand.id !== 'day' && (
+            <p className="mt-0.5 text-sm text-ink/60">
+              {s.timeBand.label} departure, so report risk counts ×{s.timeBand.mult}
+            </p>
+          )}
+        </div>
+        <p className="shrink-0 text-right" style={{ color: band.hex }}>
+          <span className="signage text-[2.6rem]">{Math.round(s.score)}</span>
+          <span className="block text-xs font-bold">{band.label}</span>
+        </p>
       </div>
-      {s.timeBand.id !== 'day' && (
-        <p className="mt-1 text-sm text-slate-600">{s.timeBand.label} departure: report risk ×{s.timeBand.mult}.</p>
-      )}
 
-      <ul className="mt-3 space-y-2 text-sm">
-        <Row points={null}><span className="font-medium">Starts at {s.base}</span></Row>
+      <ul className="divide-y divide-line px-4 text-sm">
+        <Row points={null}><span className="font-semibold">Every route starts at {s.base}</span></Row>
 
         {reports.map((f) => (
           <Row key={f.id} points={f.points}>
             {reportLine(f)}
-            {f.isSample && <SampleBadge />}
+            {f.isSample && <SampleBadge className="ml-1.5" />}
           </Row>
         ))}
         {reports.length === 0 && (
@@ -87,21 +92,23 @@ export default function WhyPanel({ route, index }) {
               {env.find((f) => f.type === 'lighting')?.daylight ? 'Daylight: the whole route counts as lit' : 'Lighting: street data not loaded'}
             </Row>
             <Row points={null}>
-              <span className="text-slate-600">Police, open places and main-road bonuses appear once OpenStreetMap data loads.</span>
+              <span className="text-ink/60">Police, open places and main-road bonuses appear once OpenStreetMap data loads.</span>
             </Row>
           </>
         )}
 
         {ratings && (
           <Row points={ratings.points}>
-            {ratings.count} trip rating{ratings.count > 1 ? 's' : ''} on shared roads (avg {ratings.avg.toFixed(1)}★)
-            {ratings.isSample && <SampleBadge />}
+            {ratings.count} trip rating{ratings.count > 1 ? 's' : ''} on shared roads (average {ratings.avg.toFixed(1)} of 5)
+            {ratings.isSample && <SampleBadge className="ml-1.5" />}
           </Row>
         )}
       </ul>
 
-      {anySample && <p className="mt-3 text-xs text-slate-600">Items marked "Sample data" are demo examples, not real incidents or reviews.</p>}
-      <p className="mt-2 text-xs text-slate-600">{SCORE_DISCLAIMER}</p>
+      <div className="space-y-1.5 border-t border-line px-4 py-3 text-xs leading-relaxed text-ink/55">
+        {anySample && <p>Items marked "Sample data" are demo examples, not real incidents or reviews.</p>}
+        <p>{SCORE_DISCLAIMER}</p>
+      </div>
     </section>
   );
 }

@@ -1,4 +1,83 @@
 @import "tailwindcss";
 
+/* ARGUS design tokens.
+   Brand = peacock teal (Argus's hundred eyes ended up on the peacock's tail).
+   Signal red is reserved for SOS / Call 112. Safe / caution / risk are the score bands. */
+@theme {
+  --font-sans: "Atkinson Hyperlegible Next Variable", "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
+
+  --font-display: "Archivo Variable", "Archivo", ui-sans-serif, system-ui, sans-serif;
+
+  --color-ink: #10202a;
+  --color-mist: #f5f6f4;
+  --color-line: #d8dedb;
+
+  --color-brand-50: #ebf5f4;
+  --color-brand-100: #d4eae8;
+  --color-brand-200: #a9d4d0;
+  --color-brand-300: #74b6b1;
+  --color-brand-400: #3f968f;
+  --color-brand-500: #1d8383;
+  --color-brand-600: #12757c;
+  --color-brand-700: #0e6b73;
+  --color-brand-800: #0a4a50;
+  --color-brand-900: #083a3f;
+  --color-brand-950: #052427;
+
+  --color-signal: #c4122f;
+  --color-signal-dark: #9e0e26;
+
+  --color-safe: #1f7a4d;
+  --color-safe-soft: #e6f3ec;
+  --color-caution: #a15f00;
+  --color-caution-soft: #fbf1e1;
+  --color-risk: #b42318;
+  --color-risk-soft: #fbeae8;
+
+  --shadow-sheet: 0 -6px 24px -8px rgb(20 35 43 / 0.25);
+  --shadow-float: 0 2px 8px -2px rgb(16 32 42 / 0.30);
+}
+
 html, body, #root { height: 100%; }
-body { @apply bg-slate-50 text-slate-900 antialiased; }
+body {
+  @apply bg-mist text-ink antialiased;
+  font-feature-settings: "tnum" 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Figures that line up (scores, times, distances). */
+.num { font-variant-numeric: tabular-nums; }
+
+/* Signage numerals: the one loud element. Condensed Archivo for every number that matters. */
+.signage {
+  font-family: var(--font-display);
+  font-stretch: 72%;
+  font-weight: 760;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 0.9;
+}
+
+/* Headings: Archivo, slightly narrow. */
+.display {
+  font-family: var(--font-display);
+  font-stretch: 88%;
+  font-weight: 720;
+  letter-spacing: -0.015em;
+}
+
+/* One clear focus ring everywhere, only for keyboard users. */
+:where(a, button, [tabindex], input[type="checkbox"], input[type="radio"], input[type="range"]):focus-visible {
+  outline: 3px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+/* Leaflet: match the app's type and keep controls tappable. */
+.leaflet-container { font-family: var(--font-sans); background: #e6ecea; }
+.leaflet-popup-content-wrapper { border-radius: 0.75rem; box-shadow: var(--shadow-float); }
+.leaflet-popup-content { margin: 12px 14px; font-size: 0.9rem; line-height: 1.4; }
+.leaflet-control-zoom a { width: 36px !important; height: 36px !important; line-height: 36px !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

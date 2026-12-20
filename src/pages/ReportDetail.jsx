@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import PinPicker from '../components/PinPicker.jsx';
 import { SampleBadge, StatusBadge, CategoryChip } from '../components/Badges.jsx';
+import { Check, MapPin, ThumbsUp, X } from 'lucide-react';
+import { Button, ButtonLink, Card, Empty, Fine, Notice, Page, Spinner } from '../components/ui.jsx';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { fetchReport, hasConfirmed, confirmReport, setReportStatus } from '../lib/reports.js';
 import { timeAgo, formatDateTime } from '../lib/format.js';
@@ -58,15 +60,15 @@ export default function ReportDetail() {
     }
   }
 
-  if (report === undefined) return <p className="p-6 text-slate-500">Loading…</p>;
+  if (report === undefined) return <Page><Spinner /></Page>;
   if (report === null) {
     return (
-      <div className="mx-auto max-w-md p-6">
-        <h1 className="mb-2 text-xl font-bold">Report not available</h1>
-        <p className="text-slate-700">It may not exist, or it is not approved yet.</p>
-        {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
-        <Link to="/" className="mt-5 inline-block font-semibold text-indigo-700">Back to the map</Link>
-      </div>
+      <Page>
+        <Empty icon={MapPin} title="Report not available" action={<ButtonLink to="/" variant="secondary" className="mt-2">Back to the map</ButtonLink>}>
+          It may not exist, or it is not approved yet.
+        </Empty>
+        {error && <Notice tone="error">{error}</Notice>}
+      </Page>
     );
   }
 
@@ -85,46 +87,52 @@ export default function ReportDetail() {
       <div className="h-52 md:h-72">
         <PinPicker pin={{ lat: report.lat, lng: report.lng }} />
       </div>
-      <div className="mx-auto max-w-xl space-y-4 p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <CategoryChip category={report.category} />
-          <StatusBadge status={report.status} />
-          {report.is_sample && <SampleBadge />}
-          {own && <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800">Your report</span>}
-        </div>
-        <p className="text-sm text-slate-600">
-          Reported {timeAgo(report.created_at)} ({formatDateTime(report.created_at)}) · confirmed by {report.confirm_count} user{report.confirm_count === 1 ? '' : 's'}
-        </p>
-        {report.comment && <p className="rounded-xl bg-white p-4 shadow-sm">{report.comment}</p>}
-        {report.photo_url && (report.status === 'approved' || own || isAdmin) && (
-          <img src={report.photo_url} alt="Photo of the reported place" className="max-h-80 w-full rounded-xl object-cover" />
-        )}
-
-        {message && <p className="rounded-xl bg-green-50 p-3 text-sm text-green-900">{message}</p>}
-        {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-
-        <div>
-          <button
-            type="button"
-            onClick={confirm}
-            disabled={!canConfirm || busy}
-            className="h-12 w-full rounded-xl bg-indigo-700 text-lg font-semibold text-white disabled:bg-slate-300 disabled:text-slate-600"
-          >
-            {confirmed ? '✓ Confirmed' : 'I saw this too: confirm'}
-          </button>
-          {confirmHint && <p className="mt-1 text-center text-xs text-slate-500">{confirmHint}</p>}
-        </div>
-
-        {isAdmin && (
-          <div className="rounded-xl border border-amber-300 bg-amber-50 p-4">
-            <p className="mb-2 text-sm font-semibold text-amber-900">Moderator</p>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" disabled={busy || report.status === 'approved'} onClick={() => moderate('approved')} className="h-12 rounded-xl bg-green-700 font-semibold text-white disabled:opacity-40">Approve</button>
-              <button type="button" disabled={busy || report.status === 'rejected'} onClick={() => moderate('rejected')} className="h-12 rounded-xl bg-red-700 font-semibold text-white disabled:opacity-40">Reject</button>
-            </div>
+      <div className="relative z-[1001] -mt-5 rounded-t-[20px] bg-mist">
+        <div className="mx-auto max-w-xl space-y-4 px-4 pb-10 pt-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl">
+              <CategoryChip category={report.category} />
+            </h1>
+            <StatusBadge status={report.status} />
+            {report.is_sample && <SampleBadge />}
+            {own && <span className="rounded-md bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-800">Your report</span>}
           </div>
-        )}
-        <Link to="/" className="block py-2 text-center font-semibold text-indigo-700">Back to the map</Link>
+          <p className="text-sm text-ink/65">
+            Reported {timeAgo(report.created_at)} ({formatDateTime(report.created_at)}). Confirmed by {report.confirm_count} user
+            {report.confirm_count === 1 ? '' : 's'}.
+          </p>
+          {report.comment && <p className="-mx-4 border-y border-line bg-white sm:mx-0 sm:rounded-md sm:border-x p-4 leading-relaxed">{report.comment}</p>}
+          {report.photo_url && (report.status === 'approved' || own || isAdmin) && (
+            <img src={report.photo_url} alt="Photo of the reported place" className="max-h-80 w-full rounded-md object-cover" />
+          )}
+
+          {message && <Notice tone="success">{message}</Notice>}
+          {error && <Notice tone="error">{error}</Notice>}
+
+          <div className="space-y-1.5">
+            <Button onClick={confirm} disabled={!canConfirm || busy} block size="lg" icon={confirmed ? Check : ThumbsUp}>
+              {confirmed ? 'Confirmed' : 'I saw this too'}
+            </Button>
+            {confirmHint && <Fine className="text-center">{confirmHint}</Fine>}
+          </div>
+
+          {isAdmin && (
+            <Card className="space-y-3">
+              <p className="text-sm font-bold">Moderator</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="safe" disabled={busy || report.status === 'approved'} onClick={() => moderate('approved')} icon={Check}>
+                  Approve
+                </Button>
+                <Button variant="danger" disabled={busy || report.status === 'rejected'} onClick={() => moderate('rejected')} icon={X}>
+                  Reject
+                </Button>
+              </div>
+            </Card>
+          )}
+          <ButtonLink to="/" variant="quiet" block>
+            Back to the map
+          </ButtonLink>
+        </div>
       </div>
     </div>
   );

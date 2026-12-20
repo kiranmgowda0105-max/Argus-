@@ -32,10 +32,10 @@ const COLUMNS = 'id, name, type, lat, lng, avg_safety, rating_count, created_by,
 
 // Colour for an average rating (same bands idea as route scores): ≥4 green, ≥2.5 amber, else red.
 export function ratingColor(avg) {
-  if (avg == null) return '#64748b';
-  if (avg >= 4) return '#15803d';
-  if (avg >= 2.5) return '#b45309';
-  return '#b91c1c';
+  if (avg == null) return '#6b7c83';
+  if (avg >= 4) return '#1f7a4d';
+  if (avg >= 2.5) return '#a15f00';
+  return '#b42318';
 }
 
 export async function fetchPlaces(bounds = BENGALURU_BOUNDS) {
