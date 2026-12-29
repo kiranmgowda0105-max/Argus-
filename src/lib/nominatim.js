@@ -4,6 +4,7 @@
 // and keep results in memory.
 
   const URL_BASE = 'https://nominatim.openstreetmap.org/search';
+  const REVERSE_URL = 'https://nominatim.openstreetmap.org/reverse';
   // Bengaluru area: left, top, right, bottom
   const VIEWBOX = '77.35,13.20,77.90,12.70';
   const MIN_GAP_MS = 1100;
@@ -57,4 +58,27 @@ export async function geocode(query) {
   }));
   cache.set(key, results);
   return results;
+}
+
+// Address of a dropped pin: { name, fullName }, or null if there is none or the search fails.
+// Only for the label: the route always uses the exact pin, never the address's own position.
+export async function reverseGeocode({ lat, lng }) {
+  const key = `@${lat.toFixed(5)},${lng.toFixed(5)}`;
+  if (cache.has(key)) return cache.get(key);
+  const params = new URLSearchParams({ lat: lat.toFixed(5), lon: lng.toFixed(5), format: 'jsonv2', zoom: '18', 'accept-language': 'en' });
+  const email = import.meta.env.VITE_NOMINATIM_EMAIL;
+  if (email) params.set('email', email);
+  try {
+    const p = await schedule(async () => {
+      const res = await fetch(`${REVERSE_URL}?${params}`);
+      if (!res.ok) throw new Error(String(res.status));
+      return res.json();
+    });
+    if (!p.display_name) return null;
+    const place = { name: p.display_name.split(',').slice(0, 3).join(','), fullName: p.display_name };
+    cache.set(key, place);
+    return place;
+  } catch {
+    return null;
+  }
 }

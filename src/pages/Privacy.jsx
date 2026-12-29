@@ -27,7 +27,7 @@ export default function Privacy() {
 
       <Section title="Location">
         <ul className="list-disc space-y-1 pl-5">
-          <li>Only <b>during a ride you started</b> (sent every 20 seconds so your contacts can follow it), or <b>once</b> when you tap "Use my location" to drop a pin or find places nearby.</li>
+          <li>Only <b>during a ride you started</b> (sent every 20 seconds so your contacts can follow it), or <b>once</b> when you tap a location button to set your start, drop a pin or find places nearby.</li>
           <li>Never in the background when no ride is on.</li>
           <li><b>Trips are deleted automatically after 7 days</b>, with their route, locations and number-plate photo.</li>
           <li>The public tracking link shows your location only while the ride is on; after it ends, it shows no location.</li>
@@ -50,7 +50,7 @@ export default function Privacy() {
       <Section title="Who else is involved">
         <ul className="list-disc space-y-1 pl-5">
           <li><b>Supabase</b> (database, login, photo storage) and <b>Vercel</b> (hosting).</li>
-          <li><b>OpenRouteService</b> gets the start and end points of a route search; <b>OpenStreetMap / Nominatim</b> get the place names you search.</li>
+          <li><b>OpenRouteService</b> gets the start and end points of a route search; <b>OpenStreetMap / Nominatim</b> get the place names you search and the pins you set on the planner map (to show their address).</li>
           <li><b>Telegram</b> delivers alerts to your contacts.</li>
         </ul>
       </Section>

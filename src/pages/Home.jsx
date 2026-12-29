@@ -1,18 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import MapView, { ROUTE_COLORS } from '../components/MapView.jsx';
 import RouteCard from '../components/RouteCard.jsx';
 import WhyPanel from '../components/WhyPanel.jsx';
 import SafetySlider from '../components/SafetySlider.jsx';
 import DepartureTime from '../components/DepartureTime.jsx';
-import { geocode } from '../lib/nominatim.js';
+import PlacePicker from '../components/PlacePicker.jsx';
+import { geocode, reverseGeocode } from '../lib/nominatim.js';
+import { locateMe, ROUGH_ACCURACY_M } from '../lib/locate.js';
 import { fetchRoutes } from '../lib/ors.js';
 import { scoreRoute, recommend, prepareContext } from '../lib/scoring.js';
 import { DEFAULT_SAFETY_WEIGHT, SCORE_DISCLAIMER } from '../lib/config.js';
 import { useScoringData } from '../hooks/useScoringData.js';
-import { fetchApprovedReports, heatPoints } from '../lib/reports.js';
+import { fetchApprovedReports, heatPoints, inBengaluru } from '../lib/reports.js';
 import { saveDraft } from '../lib/trips.js';
-import { Car, Check, Flame, Footprints, MapPin, Search, ShieldCheck } from 'lucide-react';
+import { Car, Check, Flame, Footprints, LocateFixed, MapPin, MapPinned, Search, ShieldCheck } from 'lucide-react';
 import { Button, Fine, Notice, Segmented } from '../components/ui.jsx';
 import { SampleBadge } from '../components/Badges.jsx';
 
@@ -42,7 +44,8 @@ function EnvStatus({ status }) {
 }
 
 // One of the two stacked place inputs. The dot on the left matches the start / end marker on the map.
-function PlaceField({ id, label, placeholder, field, onChange, onPick, dot }) {
+function PlaceField({ id, label, placeholder, field, onChange, onPick, onMap, onLocate, locating, dot }) {
+  const tool = 'inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-brand-700 hover:bg-mist disabled:opacity-60';
   return (
     <div>
       <div className="flex items-center gap-3 px-3">
@@ -60,6 +63,18 @@ function PlaceField({ id, label, placeholder, field, onChange, onPick, dot }) {
         {field.selected && <Check aria-label="Place found" className="size-5 shrink-0 text-safe" strokeWidth={2.5} />}
       </div>
       {field.selected && <p className="-mt-1.5 truncate pb-2 pl-[4.25rem] pr-3 text-xs text-ink/55">{field.selected.fullName}</p>}
+      <div className="flex flex-wrap gap-x-2 pb-1 pl-[3.75rem] pr-2">
+        {onLocate && (
+          <button type="button" onClick={onLocate} disabled={locating} className={tool}>
+            <LocateFixed aria-hidden="true" className={`size-4 ${locating ? 'animate-pulse' : ''}`} />
+            {locating ? 'Finding you…' : 'My location'}
+          </button>
+        )}
+        <button type="button" onClick={onMap} aria-label={`${label}: ${field.selected ? 'adjust on map' : 'pick on map'}`} className={tool}>
+          <MapPinned aria-hidden="true" className="size-4" />
+          {field.selected ? 'Adjust on map' : 'Pick on map'}
+        </button>
+      </div>
       {field.options.length > 1 && (
         <div className="mx-2 mb-2 rounded-md bg-caution-soft p-1.5">
           <p className="px-2 py-1 text-sm font-semibold text-[#5c3700]">Which one did you mean?</p>
@@ -94,6 +109,12 @@ export default function Home() {
   const [selectedId, setSelectedId] = useState(null);
   const [showHeat, setShowHeat] = useState(true);
   const [heat, setHeat] = useState([]);
+  const [picker, setPicker] = useState(null); // { which: 'from' | 'to', start } while the full-screen map is open
+  const [locating, setLocating] = useState(false);
+  const latest = useRef({}); // current values for GPS / address answers that arrive later
+  latest.current = { from, to, profile };
+  const locateRun = useRef(0); // typing or picking another start cancels a GPS search
+  const routeRun = useRef(0); // only the newest route search may show its result
 
   // Heatmap of unsafe areas: approved reports only (RLS + the status filter keep pending/rejected out).
   useEffect(() => {
@@ -132,17 +153,19 @@ export default function Home() {
   }, [rec.recommendedId]);
 
   async function loadRoutes(start, end, prof) {
+    const run = ++routeRun.current;
     setStatus('routing');
     setError('');
     setRoutes([]);
     try {
       const data = await fetchRoutes(start, end, prof);
+      if (run !== routeRun.current) return;
       setRoutes(data.routes);
       setNote(data.note || '');
     } catch (err) {
-      setError(err.message);
+      if (run === routeRun.current) setError(err.message);
     } finally {
-      setStatus('idle');
+      if (run === routeRun.current) setStatus('idle');
     }
   }
 
@@ -184,6 +207,55 @@ export default function Home() {
     if (other) loadRoutes(which === 'from' ? place : other, which === 'from' ? other : place, profile);
   }
 
+  // An exact point (GPS or map pin). The route uses these coordinates; the address is only a label.
+  function setPoint(which, point, label) {
+    const setField = which === 'from' ? setFrom : setTo;
+    const place = { name: label, fullName: `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`, lat: point.lat, lng: point.lng };
+    if (which === 'from') cancelLocate();
+    setError('');
+    setField({ text: label, options: [], selected: place });
+    const { from: f, to: t, profile: prof } = latest.current;
+    const other = which === 'from' ? t.selected : f.selected;
+    if (other) loadRoutes(which === 'from' ? place : other, which === 'from' ? other : place, prof);
+    reverseGeocode(point).then((address) => {
+      if (!address) return;
+      setField((cur) =>
+        cur.selected?.lat === place.lat && cur.selected?.lng === place.lng
+          ? { ...cur, text: label === 'My location' ? label : address.name, selected: { ...cur.selected, ...address } }
+          : cur
+      );
+    });
+  }
+
+  function cancelLocate() {
+    locateRun.current++;
+    setLocating(false);
+  }
+
+  // Runs only when the user taps "My location". A rough fix opens the map so the pin can be corrected.
+  async function useMyLocation() {
+    const run = ++locateRun.current;
+    setLocating(true);
+    setError('');
+    try {
+      const p = await locateMe();
+      if (run !== locateRun.current) return;
+      if (!inBengaluru(p)) setError('You seem to be outside Bengaluru, and ARGUS covers only the city. Search or pick a start on the map.');
+      else if (p.accuracy > ROUGH_ACCURACY_M) setPicker({ which: 'from', start: p });
+      else setPoint('from', p, 'My location');
+    } catch (err) {
+      if (run === locateRun.current) setError(err.message);
+    } finally {
+      if (run === locateRun.current) setLocating(false);
+    }
+  }
+
+  function openPicker(which) {
+    cancelLocate();
+    setPicker({ which, start: (which === 'from' ? from : to).selected });
+  }
+  const closePicker = useCallback(() => setPicker(null), []);
+
   function changeProfile(p) {
     setProfile(p);
     if (from.selected && to.selected) loadRoutes(from.selected, to.selected, p);
@@ -210,6 +282,18 @@ export default function Home() {
 
   return (
     <div className="flex h-full flex-col md:flex-row">
+      {picker && (
+        <PlacePicker
+          which={picker.which}
+          start={picker.start}
+          other={picker.which === 'from' ? to.selected : from.selected}
+          onClose={closePicker}
+          onPick={(p) => {
+            setPicker(null);
+            setPoint(picker.which, p, 'Dropped pin');
+          }}
+        />
+      )}
       <div className="relative h-[40vh] shrink-0 md:h-full md:flex-1">
         <button
           type="button"
@@ -241,8 +325,8 @@ export default function Home() {
 
           <form onSubmit={handleSubmit} className="space-y-3">
             <div className="divide-y divide-line rounded-md border border-ink/20 bg-white focus-within:border-ink">
-              <PlaceField id="from" label="From" placeholder="e.g. Koramangala" field={from} onChange={setFrom} onPick={(p) => pick('from', p)} dot="bg-white ring-[3px] ring-inset ring-safe" />
-              <PlaceField id="to" label="To" placeholder="e.g. MG Road" field={to} onChange={setTo} onPick={(p) => pick('to', p)} dot="bg-risk" />
+              <PlaceField id="from" label="From" placeholder="e.g. Koramangala" field={from} onChange={(f) => { cancelLocate(); setFrom(f); }} onPick={(p) => pick('from', p)} onMap={() => openPicker('from')} onLocate={useMyLocation} locating={locating} dot="bg-white ring-[3px] ring-inset ring-safe" />
+              <PlaceField id="to" label="To" placeholder="e.g. MG Road" field={to} onChange={setTo} onPick={(p) => pick('to', p)} onMap={() => openPicker('to')} dot="bg-risk" />
             </div>
 
             <DepartureTime value={departAt} onChange={setDepartAt} />
