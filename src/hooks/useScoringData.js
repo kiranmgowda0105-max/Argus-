@@ -29,6 +29,7 @@ export function useScoringData(routes) {
         .from('reports')
         .select('id, lat, lng, category, severity, confirm_count, created_at, status, is_sample')
         .eq('status', 'approved')
+        .is('fixed_at', null)
         .gte('lat', box.minLat).lte('lat', box.maxLat)
         .gte('lng', box.minLng).lte('lng', box.maxLng)
         .limit(2000),

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CircleCheck, LocateFixed, MapPin, MapPinPlus } from 'lucide-react';
 import { Button, ButtonLink, Notice, Page } from '../components/ui.jsx';
 import PinPicker from '../components/PinPicker.jsx';
 import ReportForm from '../components/ReportForm.jsx';
-import { submitReport, inBengaluru } from '../lib/reports.js';
+import SameProblem from '../components/SameProblem.jsx';
+import { submitReport, inBengaluru, findDuplicate, confirmReport } from '../lib/reports.js';
 
 export default function Report() {
   const [pin, setPin] = useState(null);
@@ -13,6 +14,35 @@ export default function Report() {
   const [locating, setLocating] = useState(false);
   const [sentId, setSentId] = useState(null);
   const [formKey, setFormKey] = useState(0);
+  const [category, setCategory] = useState('');
+  const [match, setMatch] = useState(null); // the same problem, already reported near the pin
+  const [confirmedId, setConfirmedId] = useState(null);
+
+  // Only a hint: if the check fails, the report can still be sent.
+  useEffect(() => {
+    let cancelled = false;
+    setMatch(null);
+    if (!pin || !category) return;
+    findDuplicate({ ...pin, category })
+      .then((m) => !cancelled && setMatch(m))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [pin, category]);
+
+  async function confirmMatch() {
+    setBusy(true);
+    setError('');
+    try {
+      await confirmReport(match.report.id);
+      setConfirmedId(match.report.id);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function pick(p) {
     setFlyTo(false);
@@ -54,20 +84,25 @@ export default function Report() {
     }
   }
 
-  if (sentId) {
+  const doneId = sentId ?? confirmedId;
+  if (doneId) {
     return (
       <Page>
         <div className="space-y-2 pt-4">
           <CircleCheck aria-hidden="true" className="size-10 text-safe" strokeWidth={1.75} />
-          <h1 className="display text-[2rem]">Report sent</h1>
+          <h1 className="display text-[2rem]">{sentId ? 'Report sent' : 'Report confirmed'}</h1>
           <p className="leading-relaxed text-ink/70">
-            A moderator will review it. Once approved, it appears on the heatmap and counts in route scores.
+            {sentId
+              ? 'A moderator will review it. Once approved, it appears on the heatmap and counts in route scores.'
+              : 'Thank you. Confirmed reports count a little more in route scores.'}
           </p>
         </div>
         <div className="grid gap-2">
           <Button
             onClick={() => {
               setSentId(null);
+              setConfirmedId(null);
+              setCategory('');
               setPin(null);
               setFormKey((k) => k + 1);
             }}
@@ -75,8 +110,8 @@ export default function Report() {
           >
             Report another place
           </Button>
-          <ButtonLink to={`/reports/${sentId}`} variant="secondary">
-            View your report
+          <ButtonLink to={`/reports/${doneId}`} variant="secondary">
+            {sentId ? 'View your report' : 'View the report'}
           </ButtonLink>
         </div>
       </Page>
@@ -102,7 +137,14 @@ export default function Report() {
             {locating ? 'Finding you…' : 'Use my current location'}
           </Button>
           {error && <Notice tone="error">{error}</Notice>}
-          <ReportForm key={formKey} hasPin={Boolean(pin)} busy={busy} onSubmit={handleSubmit} />
+          <ReportForm
+            key={formKey}
+            hasPin={Boolean(pin)}
+            busy={busy}
+            onSubmit={handleSubmit}
+            onCategory={setCategory}
+            duplicate={match && <SameProblem match={match} busy={busy} onConfirm={confirmMatch} />}
+          />
         </div>
       </section>
     </div>

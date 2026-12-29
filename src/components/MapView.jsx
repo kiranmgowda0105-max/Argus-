@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import { MapContainer, TileLayer, Polyline, CircleMarker, Tooltip, Popup, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Polyline, CircleMarker, Pane, Tooltip, Popup, useMap } from 'react-leaflet';
 import { Link } from 'react-router-dom';
 import { BENGALURU_CENTER, toLatLng } from '../lib/geo.js';
-import { CATEGORY_COLORS, CATEGORY_LABELS } from '../lib/config.js';
+import { CATEGORY_COLORS, CATEGORY_LABELS, STRETCH } from '../lib/config.js';
 import { timeAgo } from '../lib/format.js';
 import HeatLayer from './HeatLayer.jsx';
 import { SampleBadge } from './Badges.jsx';
@@ -42,20 +42,23 @@ export default function MapView({ routes = [], selectedId, onSelect, from, to, r
         </CircleMarker>
       ))}
       <HeatLayer points={heatPoints} />
-      {reports.map((r) => (
-        <CircleMarker key={r.id} center={[r.lat, r.lng]} radius={7} pathOptions={{ color: '#fff', weight: 2, fillColor: CATEGORY_COLORS[r.category] ?? '#b42318', fillOpacity: 0.95 }}>
-          <Popup>
-            <p className="m-0 font-semibold">{CATEGORY_LABELS[r.category]}</p>
-            <p className="m-0 text-xs text-ink/60">
-              {timeAgo(r.created_at)}, {r.confirm_count} confirmation{r.confirm_count === 1 ? '' : 's'}
-            </p>
-            {r.is_sample && <SampleBadge className="mt-1" />}
-            <Link to={`/reports/${r.id}`} className="mt-1.5 block font-semibold">
-              View report
-            </Link>
-          </Popup>
-        </CircleMarker>
-      ))}
+      {/* Own layer above the routes (400), so report dots stay visible and tappable. */}
+      <Pane name="reports" style={{ zIndex: 450 }}>
+        {reports.map((r) => (
+          <CircleMarker key={r.id} center={[r.lat, r.lng]} radius={6} pathOptions={{ color: '#fff', weight: 2, fillColor: CATEGORY_COLORS[r.category] ?? '#b42318', fillOpacity: 0.95 }}>
+            <Popup>
+              <p className="m-0 font-semibold">{CATEGORY_LABELS[r.category]}</p>
+              <p className="m-0 text-xs text-ink/60">
+                {timeAgo(r.created_at)}, {r.confirm_count} confirmation{r.confirm_count === 1 ? '' : 's'}
+              </p>
+              {r.is_sample && <SampleBadge className="mt-1" />}
+              <Link to={`/reports/${r.id}`} className="mt-1.5 block font-semibold">
+                View report
+              </Link>
+            </Popup>
+          </CircleMarker>
+        ))}
+      </Pane>
       {ordered.map((r) => {
         const idx = routes.indexOf(r);
         const selected = r.id === selectedId;
@@ -68,6 +71,16 @@ export default function MapView({ routes = [], selectedId, onSelect, from, to, r
           />
         );
       })}
+      {/* Risky parts of the selected route. The key changes with the route and time, so they stay on top of it.
+          Thick with round ends: on a zoomed-out long route they must still show around the report dots. */}
+      {(routes.find((r) => r.id === selectedId)?.safety?.stretches ?? []).map((s, i) => (
+        <Polyline
+          key={`${selectedId}-${i}-${s.level}-${s.coordinates[0]}-${s.coordinates.length}`}
+          positions={s.coordinates.map(toLatLng)}
+          interactive={false}
+          pathOptions={{ color: STRETCH.colors[s.level], weight: 12, opacity: 1, lineCap: 'round' }}
+        />
+      ))}
       {from && (
         <CircleMarker center={[from.lat, from.lng]} radius={9} pathOptions={{ color: '#fff', weight: 3, fillColor: '#1f7a4d', fillOpacity: 1 }}>
           <Tooltip>From: {from.name}</Tooltip>

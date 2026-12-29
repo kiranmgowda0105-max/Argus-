@@ -31,7 +31,7 @@ api/            routes.js, osm.js, trip/[action].js (start|ping|ok|extend|reache
 docs/           ARGUS_HANDBOOK.md, validation.md
 public/         manifest icons
 scripts/        seedReports.js, sampleData.js, fetchOsm.js, checkRls.js, checkRide.js, telegramWebhook.js, telegramPoll.js, cronLocal.js
-supabase/migrations/001_init.sql, 002_ride_mode.sql, 003_places.sql
+supabase/migrations/001_init.sql, 002_ride_mode.sql, 003_places.sql, 004_report_fixes.sql
 src/components/ MapView, RouteCard, WhyPanel, SafetySlider, ReportForm, RideMap, EmergencyBar, AreYouOk, DriverScreen, RatingForm, Navbar…
 src/pages/      Login, Register, Home, Report, ReportDetail, Ride, RideStart, Trip, Track, Contacts,
                 Places, Rights, Support, Admin, AdminStats, Profile
@@ -50,6 +50,9 @@ tests/          scoring.test.js, openingHours.test.js, tripMonitor.test.js, help
 | Confirmation boost | `1 + 0.1 × min(confirmCount, 5)` (max +50%) |
 | Dark hours (`DARK`) | 18:30–06:00: lighting reports count only then; lighting bonus is full outside them |
 | Same problem | lighting/cctv/isolated reports ≤ 50 m apart = one problem (newest leads, others = confirmations); harassment never merged |
+| Already reported here (`DUPLICATE_MAX_DAYS`) | report form offers "Confirm it" for the same category ≤ 50 m, ≤ 30 days old; never for harassment |
+| Fixed (`FIX_VOTES`, `004_report_fixes.sql`) | 2 users, or the reporter, or an admin → `fixed_at` set: off the map and out of scores; not for harassment; admins can reopen; same-problem reports close with it (not when only the reporter said so) |
+| Risky stretches (`STRETCH`) | selected route ≤ 100 m from a counted problem is orange (summed risk ≥ 0.5) or red (≥ 4) on the map; display only |
 | Report distance | ≤ 50 m (0.05 km) from route line |
 | Risk scale k | 2 → `riskPoints = 100 × (1 − e^(−k × totalRisk / 100))`; route length plays no part |
 | Data confidence (shown, never changes the score) | share of route with a report ≤ 250 m or overlapping rating from the last 90 days: high ≥ 60% and ≥ 5 items and all street data loaded; medium ≥ 25% and ≥ 2 items; else low |
@@ -80,7 +83,7 @@ OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (type
 - `npm run check:account` — end-to-end delete-account check against the running dev server (17 checks, temporary users).
 - `npm run check:ride` — end-to-end Ride Mode check against the running dev server (temporary user, fast-forwards time in the DB, cleans up).
 - `npm run telegram:webhook -- <https URL>` (add `--print` to get the browser URL; or `-- --info` / `-- --delete`) — register the bot webhook with its secret header (secret = sha256 of the bot token). `npm run telegram:poll` — local dev: receive bot messages without a webhook. `npm run cron:local` — call the cron endpoint every minute.
-- `npm run check:rls` — 65 security checks (RLS, grants, triggers, storage) with temporary users; cleans up after itself. Run after any SQL change.
+- `npm run check:rls` — 79 security checks (RLS, grants, triggers, storage) with temporary users; cleans up after itself. Run after any SQL change.
 - `node scripts/scoreDemo.js <routes.json>` — dev helper: scores saved ORS routes day vs night with the sample data.
 - Supabase keys in `.env` are the new format (`sb_publishable_…` browser, `sb_secret_…` server); supabase-js accepts them under the existing variable names.
 - ORS base URL is now `https://api.heigit.org/openrouteservice/v2/...` (old `api.openrouteservice.org` returns 410 since 2026-11-24; same key works).

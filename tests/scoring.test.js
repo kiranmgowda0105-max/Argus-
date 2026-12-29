@@ -11,6 +11,8 @@ import {
   riskToPoints,
   isDark,
   riskWarning,
+  riskStretches,
+  findSameProblem,
 } from '../src/lib/scoring.js';
 import { BASE_SCORE } from '../src/lib/config.js';
 
@@ -405,5 +407,56 @@ describe('risky route warning', () => {
   });
   it('still warns when no route is clearly safer', () => {
     expect(riskWarning([r('A', 30, 10), r('B', 33, 11)], 'A')).toEqual({ safer: null, extraMin: 0 });
+  });
+});
+
+describe('fixed reports', () => {
+  it('stop lowering the score', () => {
+    const r = score(straightRoute(2), { reports: [report(at(1), { category: 'cctv', fixed_at: daysAgo(0) })] });
+    expect(r.reportCount).toBe(0);
+    expect(r.riskPoints).toBe(0);
+    expect(r.stretches).toEqual([]);
+  });
+});
+
+describe('already reported here', () => {
+  const pin = { ...at(1), category: 'lighting' };
+  const light = (km, extra = {}) => report(at(km), { category: 'lighting', ...extra });
+  it('finds the nearest report of the same problem within 50 m', () => {
+    const near = light(1.01);
+    const found = findSameProblem([light(1.04), near, light(1.2)], pin, NOW);
+    expect(found.report.id).toBe(near.id);
+    expect(found.distanceM).toBeCloseTo(10, 0);
+    expect(findSameProblem([light(1.06)], pin, NOW)).toBe(null);
+  });
+  it('ignores other categories, fixed, rejected and old reports', () => {
+    const others = [report(at(1), { category: 'cctv' }), light(1, { fixed_at: daysAgo(1) }), light(1, { status: 'rejected' }), light(1, { created_at: daysAgo(31) })];
+    expect(findSameProblem(others, pin, NOW)).toBe(null);
+  });
+  it('never asks for harassment: each report may be a separate incident', () => {
+    expect(findSameProblem([report(at(1))], { ...at(1), category: 'harassment' }, NOW)).toBe(null);
+  });
+});
+
+describe('risky stretches on the map', () => {
+  const lengthOf = (s) => (s.coordinates.at(-1)[0] - s.coordinates[0][0]) * KM_PER_DEG_LNG;
+  it('colours about 100 m to each side of a problem', () => {
+    const { stretches } = score(straightRoute(2), { reports: [report(at(1))] });
+    expect(stretches).toHaveLength(1);
+    expect(stretches[0].level).toBe('high');
+    expect(lengthOf(stretches[0])).toBeGreaterThan(0.15);
+    expect(lengthOf(stretches[0])).toBeLessThan(0.25);
+  });
+  it('follows the time of day and ignores problems off the route', () => {
+    const reports = [report(at(1), { category: 'lighting' })];
+    expect(score(straightRoute(2), { reports }, DAY).stretches).toEqual([]);
+    expect(score(straightRoute(2), { reports }, NIGHT).stretches).toHaveLength(1);
+    expect(score(straightRoute(2), { reports: [report(at(1, 0.08))] }).stretches).toEqual([]);
+  });
+  it('uses the lower level for weaker problems and works on a line with only two points', () => {
+    const line = [Object.values(at(0)), Object.values(at(2))].map(([lng, lat]) => [lng, lat]);
+    const s = riskStretches(line, [{ risk: 2, spots: [[at(0.5).lng, at(0.5).lat]] }, { risk: 5, spots: [[at(1.5).lng, at(1.5).lat]] }]);
+    expect(s.map((x) => x.level)).toEqual(['some', 'high']);
+    expect(riskStretches(line, [{ risk: 0.2, spots: [[at(1).lng, at(1).lat]] }])).toEqual([]);
   });
 });

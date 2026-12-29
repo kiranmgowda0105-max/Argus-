@@ -11,7 +11,7 @@ import { reverseGeocode } from '../lib/nominatim.js';
 import { locateMe, ROUGH_ACCURACY_M } from '../lib/locate.js';
 import { fetchRoutes } from '../lib/ors.js';
 import { scoreRoute, recommend, prepareContext } from '../lib/scoring.js';
-import { DEFAULT_SAFETY_WEIGHT, SCORE_DISCLAIMER } from '../lib/config.js';
+import { DEFAULT_SAFETY_WEIGHT, SCORE_DISCLAIMER, STRETCH } from '../lib/config.js';
 import { useScoringData } from '../hooks/useScoringData.js';
 import { fetchApprovedReports, heatPoints, inBengaluru } from '../lib/reports.js';
 import { saveDraft } from '../lib/trips.js';
@@ -42,6 +42,23 @@ function EnvStatus({ status }) {
     );
   }
   return null;
+}
+
+// Explains the coloured parts of the selected route on the map.
+function StretchLegend({ stretches }) {
+  const levels = [['high', 'Higher risk'], ['some', 'Some risk']].filter(([l]) => stretches.some((s) => s.level === l));
+  if (!levels.length) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink/70">
+      <span>On the map, near reported problems:</span>
+      {levels.map(([l, label]) => (
+        <span key={l} className="inline-flex items-center gap-1.5 font-semibold text-ink">
+          <span className="h-2 w-5 rounded-sm" style={{ backgroundColor: STRETCH.colors[l] }} aria-hidden="true" />
+          {label}
+        </span>
+      ))}
+    </p>
+  );
 }
 
 // One of the two stacked place inputs. The dot on the left matches the start / end marker on the map.
@@ -347,6 +364,8 @@ export default function Home() {
                   />
                 ))}
               </ul>
+
+              {selected && <StretchLegend stretches={selected.safety.stretches} />}
 
               {/* Not while street data loads: scores are still too low then, and the warning would flash. */}
               {envStatus.state !== 'loading' && <RiskWarning routes={scored} selectedId={selectedId} onSelect={setSelectedId} />}

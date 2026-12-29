@@ -6,7 +6,7 @@ import { Button, Fine, Notice } from './ui.jsx';
 const CATEGORIES = Object.keys(CATEGORY_LABELS);
 
 // Category, comment and optional photo. The pin comes from the map on the Report page.
-export default function ReportForm({ hasPin, busy, onSubmit }) {
+export default function ReportForm({ hasPin, busy, onSubmit, onCategory, duplicate = null }) {
   const [category, setCategory] = useState('');
   const [comment, setComment] = useState('');
   const [photo, setPhoto] = useState(null);
@@ -39,7 +39,10 @@ export default function ReportForm({ hasPin, busy, onSubmit }) {
               <button
                 key={c}
                 type="button"
-                onClick={() => setCategory(c)}
+                onClick={() => {
+                  setCategory(c);
+                  onCategory?.(c);
+                }}
                 aria-pressed={on}
                 className={`min-h-20 rounded-md p-3 text-left transition-colors ${on ? 'border border-ink bg-ink text-white' : 'border border-ink/20 bg-white hover:border-ink/45'}`}
               >
@@ -53,6 +56,8 @@ export default function ReportForm({ hasPin, busy, onSubmit }) {
           })}
         </div>
       </fieldset>
+
+      {duplicate}
 
       <label className="block">
         <span className="mb-1.5 block px-1 font-bold">

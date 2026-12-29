@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import PinPicker from '../components/PinPicker.jsx';
 import { SampleBadge, StatusBadge, CategoryChip } from '../components/Badges.jsx';
-import { Check, MapPin, ThumbsUp, X } from 'lucide-react';
+import { Check, MapPin, RotateCcw, ThumbsUp, Wrench, X } from 'lucide-react';
 import { Button, ButtonLink, Card, Empty, Fine, Notice, Page, Spinner } from '../components/ui.jsx';
 import { useAuth } from '../hooks/useAuth.jsx';
-import { fetchReport, hasConfirmed, confirmReport, setReportStatus } from '../lib/reports.js';
+import { fetchReport, hasConfirmed, confirmReport, setReportStatus, hasSaidFixed, sayFixed, undoFixed, reopenReport } from '../lib/reports.js';
+import { FIX_VOTES, MERGE_CATEGORIES } from '../lib/config.js';
 import { timeAgo, formatDateTime } from '../lib/format.js';
 
 export default function ReportDetail() {
@@ -13,17 +14,19 @@ export default function ReportDetail() {
   const { user, isAdmin } = useAuth();
   const [report, setReport] = useState(undefined); // undefined = loading, null = not found
   const [confirmed, setConfirmed] = useState(false);
+  const [saidFixed, setSaidFixed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchReport(id), hasConfirmed(id)])
-      .then(([r, c]) => {
+    Promise.all([fetchReport(id), hasConfirmed(id), hasSaidFixed(id)])
+      .then(([r, c, f]) => {
         if (cancelled) return;
         setReport(r);
         setConfirmed(c);
+        setSaidFixed(f);
       })
       .catch((err) => !cancelled && (setError(err.message), setReport(null)));
     return () => {
@@ -39,6 +42,24 @@ export default function ReportDetail() {
       setConfirmed(true);
       setReport(await fetchReport(id)); // confirm_count is updated by a database trigger
       setMessage('Thanks for confirming. Confirmed reports count a little more in route scores.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Yes, it's fixed / undo that / reopen (admin). The database decides whether the report is now fixed.
+  async function changeFix(action, said, text) {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await action(id);
+      setSaidFixed(said);
+      const r = await fetchReport(id);
+      setReport(r);
+      setMessage(text(r));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -73,7 +94,8 @@ export default function ReportDetail() {
   }
 
   const own = report.created_by === user.id;
-  const canConfirm = report.status === 'approved' && !own && !confirmed;
+  const canFix = report.status === 'approved' && MERGE_CATEGORIES.includes(report.category);
+  const canConfirm = report.status === 'approved' && !report.fixed_at && !own && !confirmed;
   const confirmHint = own
     ? 'You reported this, so you can’t confirm it.'
     : report.status !== 'approved'
@@ -109,12 +131,48 @@ export default function ReportDetail() {
           {message && <Notice tone="success">{message}</Notice>}
           {error && <Notice tone="error">{error}</Notice>}
 
-          <div className="space-y-1.5">
+          {report.fixed_at && (
+            <Notice tone="success">
+              <b>Marked as fixed {timeAgo(report.fixed_at)}.</b> It is off the map and no longer lowers route scores. If it is still a problem, please report it again.
+            </Notice>
+          )}
+
+          {!report.fixed_at && <div className="space-y-1.5">
             <Button onClick={confirm} disabled={!canConfirm || busy} block size="lg" icon={confirmed ? Check : ThumbsUp}>
               {confirmed ? 'Confirmed' : 'I saw this too'}
             </Button>
             {confirmHint && <Fine className="text-center">{confirmHint}</Fine>}
-          </div>
+          </div>}
+
+          {canFix && !report.fixed_at && !saidFixed && (
+            <Card className="space-y-3">
+              <p className="font-bold">Is this fixed?</p>
+              <Button
+                variant="secondary"
+                block
+                disabled={busy}
+                icon={Wrench}
+                onClick={() =>
+                  changeFix(sayFixed, true, (r) => (r.fixed_at ? 'Thank you. This report no longer lowers route scores.' : 'Thank you. Once one more person agrees, it stops lowering route scores.'))
+                }
+              >
+                Yes, it's fixed
+              </Button>
+              <Fine>
+                {own || isAdmin
+                  ? 'It will come off the map and stop lowering route scores.'
+                  : `Only if you have seen it yourself. ${report.fix_count} of ${FIX_VOTES} people have said so.`}
+              </Fine>
+            </Card>
+          )}
+          {saidFixed && (
+            <div className="space-y-1">
+              {!report.fixed_at && <Fine className="text-center">You said this is fixed. Waiting for one more person to agree.</Fine>}
+              <Button variant="quiet" block disabled={busy} icon={RotateCcw} onClick={() => changeFix(undoFixed, false, () => 'Your answer was removed.')}>
+                Undo "it's fixed"
+              </Button>
+            </div>
+          )}
 
           {isAdmin && (
             <Card className="space-y-3">
@@ -127,6 +185,11 @@ export default function ReportDetail() {
                   Reject
                 </Button>
               </div>
+              {report.fixed_at && (
+                <Button variant="secondary" block disabled={busy} icon={RotateCcw} onClick={() => changeFix(reopenReport, false, () => 'Reopened: back on the map and in route scores.')}>
+                  Not fixed: reopen
+                </Button>
+              )}
             </Card>
           )}
           <ButtonLink to="/" variant="quiet" block>

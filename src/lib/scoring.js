@@ -20,6 +20,8 @@ import {
   CONFIDENCE,
   RISK_SCALE_K,
   RISK_WARNING,
+  STRETCH,
+  DUPLICATE_MAX_DAYS,
   MAX_RISK_POINTS,
   ENV,
   MAIN_ROADS_COUNT_AS_LIT,
@@ -92,6 +94,58 @@ export function mergeReports(reports, project = makeProjector()) {
   return problems;
 }
 
+// The nearest recent report of the same street problem at this pin, or null. Never for harassment: each
+// report may be a separate incident.
+export function findSameProblem(reports, { lat, lng, category }, now = new Date()) {
+  if (!MERGE_CATEGORIES.includes(category)) return null;
+  const project = makeProjector();
+  const [x, y] = project(lng, lat);
+  let best = null;
+  for (const r of reports) {
+    if (r.category !== category || r.fixed_at || r.status === 'rejected' || ageInDays(r, now) > DUPLICATE_MAX_DAYS) continue;
+    const [rx, ry] = project(r.lng, r.lat);
+    const km = Math.hypot(rx - x, ry - y);
+    if (km <= SAME_PROBLEM_KM && (!best || km < best.distanceM / 1000)) best = { report: r, distanceM: km * 1000 };
+  }
+  return best;
+}
+
+// Parts of the route near problems that count against it, for the map: [{ level: 'some' | 'high', coordinates }]
+// problems: [{ risk, spots: [[lng, lat], ...] }]
+export function riskStretches(coordinates, problems, project = makeProjector()) {
+  const active = problems.filter((p) => p.risk > 0).map((p) => ({ risk: p.risk, spots: p.spots.map((s) => project(...s)) }));
+  if (!active.length) return [];
+  const levelAt = ([lng, lat]) => {
+    const [x, y] = project(lng, lat);
+    let risk = 0;
+    for (const p of active) if (p.spots.some(([sx, sy]) => Math.hypot(sx - x, sy - y) <= STRETCH.radiusKm)) risk += p.risk;
+    return risk >= STRETCH.highRisk ? 'high' : risk >= STRETCH.minRisk ? 'some' : null;
+  };
+  const stretches = [];
+  let open = null;
+  const add = (a, b) => {
+    const level = levelAt([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+    if (open && open.level === level) open.coordinates.push(b);
+    else {
+      open = level && { level, coordinates: [a, b] };
+      if (open) stretches.push(open);
+    }
+  };
+  for (let i = 1; i < coordinates.length; i++) {
+    const [a, b] = [coordinates[i - 1], coordinates[i]];
+    const [ax, ay] = project(...a);
+    const [bx, by] = project(...b);
+    const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.02)); // pieces of at most 20 m
+    let prev = a;
+    for (let s = 1; s <= steps; s++) {
+      const next = s === steps ? b : [a[0] + ((b[0] - a[0]) * s) / steps, a[1] + ((b[1] - a[1]) * s) / steps];
+      add(prev, next);
+      prev = next;
+    }
+  }
+  return stretches;
+}
+
 export function bandFor(score) {
   return BANDS.find((b) => score >= b.min) ?? BANDS[BANDS.length - 1];
 }
@@ -115,7 +169,7 @@ export function placeCountsAt(place, when, band = timeBand(when)) {
 
 export function prepareContext({ reports = [], police = [], activity = [], roads = [], ratings = [], envLoaded = false, envComplete = envLoaded } = {}) {
   const project = makeProjector();
-  const approved = reports.filter((r) => !r.status || r.status === 'approved'); // only approved reports count
+  const approved = reports.filter((r) => (!r.status || r.status === 'approved') && !r.fixed_at); // only approved, unfixed reports count
   const problems = mergeReports(approved, project);
   const litRoads = roads.filter((r) => r.lit === 'yes' || (MAIN_ROADS_COUNT_AS_LIT && r.main && r.lit !== 'no'));
   return {
@@ -158,6 +212,7 @@ export function scoreRoute(route, ctx, { when = new Date(), now = new Date() } =
 
   // 1. Reported problems within 50 m of the route → risk points.
   const hits = [];
+  const nearby = []; // the same problems with their positions, for the map
   for (const r of ctx.problems) {
     const d = Math.min(...r.spots.map((p) => pointToLineDistance(point(p), line))); // km
     if (d > REPORT_RADIUS_KM) continue;
@@ -170,6 +225,7 @@ export function scoreRoute(route, ctx, { when = new Date(), now = new Date() } =
       isSample: r.is_sample,
       risk: reportRisk(r, when, now),
     });
+    nearby.push({ risk: hits.at(-1).risk, spots: r.spots });
   }
   const totalRisk = hits.reduce((s, h) => s + h.risk, 0);
   const riskPoints = riskToPoints(totalRisk);
@@ -271,6 +327,7 @@ export function scoreRoute(route, ctx, { when = new Date(), now = new Date() } =
     reportCount: hits.length,
     noCommunityData: hits.length === 0 && usedRatings.length === 0,
     timeBand: band,
+    stretches: riskStretches(route.coordinates, nearby, ctx.project),
     factors,
   };
 }

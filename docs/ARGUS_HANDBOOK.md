@@ -170,6 +170,7 @@ SQL migrations: `supabase/migrations/001_init.sql` (Phase 3) and `002_ride_mode.
 | `contacts` | id, user_id, name, relation, phone (optional), telegram_chat_id, link_code (unique), linked_at, created_at | link_code connects one Telegram account; telegram_chat_id is written only by the webhook (server) |
 | `reports` | id, lat, lng, category (`harassment` \| `isolated` \| `lighting` \| `cctv`), severity (number), comment, photo_url, created_by, created_at, status (`pending` \| `approved` \| `rejected`), confirm_count (default 0), is_sample (bool) | Only **approved** reports are used for scoring |
 | `report_confirmations` | report_id, user_id, created_at; **primary key (report_id, user_id)** | Users can't confirm their own report or confirm twice; a trigger updates confirm_count |
+| `report_fixes` | report_id, user_id, created_at; **primary key (report_id, user_id)** | "Is this fixed?" answers. A trigger sets `fix_count`, `fixed_at` and `fixed_with` on reports (`004_report_fixes.sql`); admins reopen with `reopen_report()` |
 | `places` | id, name, type (`pg` \| `hostel` \| `cafe` \| `busstop` \| `atm` \| `other`), lat, lng, avg_safety, rating_count, created_by, status, is_sample (bool), created_at | Admin approves new places |
 | `place_ratings` | id, place_id, user_id, score (1–5), tags (text[]), comment, created_at; **unique (place_id, user_id)** | A trigger updates avg_safety and rating_count |
 | `osm_cache` | area_key (map tile `latIndex:lngIndex`), type (`police` \| `hospital` \| `clinic` \| `ngo` \| `activity` \| `road`), items (jsonb), fetched_at; **primary key (area_key, type)** | Cache of Overpass results. police/hospital/clinic/ngo: `[{id, name, lat, lng}]`; activity: `[{id, lat, lng, oh?}]` (oh = opening_hours); road: `[{id, main, lit?, c: [[lng, lat]…]}]` (main roads + roads tagged lit=yes). Written only by the service role. |
@@ -211,6 +212,7 @@ A **weighted spatial risk model, not machine learning**. Every number can be exp
 | Confirmation boost | `1 + 0.1 × min(confirmCount, 5)` | At most +50% |
 | Dark hours | 18:30–06:00 | "Poor lighting" reports count only in the dark; a broken streetlight is no problem at noon |
 | Same problem | 50 m | Lighting, CCTV or isolated reports of the same category this close are **one** problem: the newest counts, the others act as confirmations. Harassment reports are never merged, because each may be a separate incident |
+| Fixed reports | — | Reports marked fixed no longer count. 2 users must say so, or the reporter, or an admin. Not for harassment. Admins can reopen (`004_report_fixes.sql`) |
 | Report distance | 50 m from the route line | Counts only if within this distance |
 | Risk scale `k` | 2 | `100 × (1 − e^(−k × totalRisk / 100))`. Route length plays no part, so a longer route can't make the same danger look smaller; each further problem adds a bit less, so bad routes can still be compared |
 | Data confidence | Low / Medium / High | How much is known, shown beside the score and never changing it. Covered = share of the route with a report within 250 m or a rating on the same road, from the last 90 days. High: ≥ 60%, ≥ 5 items, all street data loaded. Medium: ≥ 25%, ≥ 2 items |
@@ -287,6 +289,10 @@ The point value of a report = its share of riskPoints (`riskPoints × risk / tot
 `blended = (1 − s) × timeScore + s × safetyScore`, where `s ∈ [0, 1]` and `timeScore = 100 × fastestDuration / routeDuration`. Recommend the route with the highest blended value, and show its extra km and minutes compared with the fastest route.
 
 **Risky route warning:** if the selected route is red (< 40), a warning appears above "Start Ride Mode". If another route scores at least 5 points more, it shows that route's score and extra time with a "Switch" button. Routes adding up to 5 minutes (or 20% of the trip) are offered first. If none is clearly safer, it suggests going with someone or at another time. It never blocks the user or changes the recommendation (`riskWarning` in `scoring.js`).
+
+**Risky stretches on the map:** parts of the selected route within 100 m of a problem that counts against it are orange (some risk) or red (higher risk), using the same risk values and departure time as the score (`riskStretches` in `scoring.js`).
+
+**Already reported here:** when the pin and category match a report within 50 m from the last 30 days, the report form offers to confirm that one instead. Older reports aren't offered, because a fresh report is worth more. Harassment is never matched: each report may be a separate incident.
 
 ### 7.7 Edge cases
 - **ORS returns only one route:** add a small detour via-point and request again. If there's still only one, show it and say "no alternative route found".

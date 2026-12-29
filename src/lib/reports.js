@@ -3,9 +3,10 @@
 // plain messages.
 
 import { supabase } from './supabase.js';
-import { SEVERITY, HALF_LIFE_DAYS, CONFIRM_STEP, CONFIRM_CAP } from './config.js';
+import { SEVERITY, HALF_LIFE_DAYS, CONFIRM_STEP, CONFIRM_CAP, MERGE_CATEGORIES } from './config.js';
+import { findSameProblem } from './scoring.js';
 
-const COLUMNS = 'id, lat, lng, category, severity, comment, photo_url, created_by, created_at, status, confirm_count, is_sample';
+const COLUMNS = 'id, lat, lng, category, severity, comment, photo_url, created_by, created_at, status, confirm_count, is_sample, fix_count, fixed_at';
 const BUCKET = 'report-photos';
 const MAX_PHOTO_BYTES = 1_000_000; // handbook: compress to ≤ 1 MB
 
@@ -77,6 +78,7 @@ export async function fetchApprovedReports(bounds = BENGALURU_BOUNDS) {
     .from('reports')
     .select(COLUMNS)
     .eq('status', 'approved')
+    .is('fixed_at', null) // repaired problems leave the map
     .gte('lat', bounds.minLat).lte('lat', bounds.maxLat)
     .gte('lng', bounds.minLng).lte('lng', bounds.maxLng)
     .order('created_at', { ascending: false })
@@ -107,6 +109,54 @@ export async function confirmReport(reportId) {
   if (error.code === '23505') throw new Error('You have already confirmed this report.');
   if (error.code === '42501') throw new Error("You can't confirm this report (your own, or not approved yet).");
   throw new Error(error.message);
+}
+
+// Has this problem been reported at this spot already? → { report, distanceM, own, confirmed } or null.
+// Users can see approved reports and their own pending ones; other people's pending reports stay hidden.
+export async function findDuplicate({ lat, lng, category }) {
+  if (!MERGE_CATEGORIES.includes(category)) return null;
+  const d = 0.0006; // a box a bit wider than 50 m
+  const { data, error } = await supabase
+    .from('reports')
+    .select(COLUMNS)
+    .eq('category', category)
+    .in('status', ['approved', 'pending'])
+    .is('fixed_at', null)
+    .gte('lat', lat - d).lte('lat', lat + d)
+    .gte('lng', lng - d).lte('lng', lng + d)
+    .limit(100);
+  if (error) throw new Error(error.message);
+  const { data: auth } = await supabase.auth.getSession();
+  const userId = auth.session?.user?.id;
+  // Admins also see other people's pending reports, but those can't be confirmed yet.
+  const match = findSameProblem(data.filter((r) => r.status === 'approved' || r.created_by === userId), { lat, lng, category });
+  if (!match) return null;
+  const own = match.report.created_by === userId;
+  return { ...match, own, confirmed: !own && (await hasConfirmed(match.report.id)) };
+}
+
+// --- "Is this fixed?" (rules in 004_report_fixes.sql) ---------------------------
+export async function hasSaidFixed(reportId) {
+  const { data } = await supabase.from('report_fixes').select('report_id').eq('report_id', reportId).maybeSingle();
+  return Boolean(data);
+}
+
+export async function sayFixed(reportId) {
+  const { error } = await supabase.from('report_fixes').insert({ report_id: reportId });
+  if (!error) return;
+  if (error.code === '23505') throw new Error('You have already said this is fixed.');
+  if (error.code === '42501') throw new Error('This report can\'t be marked as fixed. It may be fixed already.');
+  throw new Error(error.message);
+}
+
+export async function undoFixed(reportId) {
+  const { error } = await supabase.from('report_fixes').delete().eq('report_id', reportId);
+  if (error) throw new Error(error.message);
+}
+
+export async function reopenReport(reportId) {
+  const { error } = await supabase.rpc('reopen_report', { rid: reportId });
+  if (error) throw new Error(error.message);
 }
 
 // --- Moderation (admins; RLS refuses everyone else) ---------------------------

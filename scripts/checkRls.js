@@ -105,6 +105,43 @@ async function run() {
   const { data: bApproved } = await B.db.from('reports').select('id').eq('status', 'approved').eq('id', rep.id);
   check('A rejected report never appears in the approved list (heatmap/scoring query)', bApproved?.length === 0);
 
+  // "Is this fixed?" (004_report_fixes.sql)
+  const spot = { lat: 12.7123, lng: 77.3123, category: 'lighting' }; // edge of the area, away from real reports
+  const add = async (who, extra = {}) => {
+    const { data, error } = await who.db.from('reports').insert({ ...spot, ...extra }).select('id').single();
+    if (error) throw new Error(`report for fix check: ${error.message}`);
+    created.reports.push(data.id);
+    return data.id;
+  };
+  const [light, twin, harass] = [await add(A), await add(B, { lat: spot.lat + 0.0002 }), await add(A, { category: 'harassment' })];
+  const fix = (who, id) => who.db.from('report_fixes').insert({ report_id: id }).then((r) => r.error);
+  const isFixed = async (id) => Boolean((await admin.from('reports').select('fixed_at').eq('id', id).single()).data?.fixed_at);
+  check('A pending report cannot be marked fixed', Boolean(await fix(B, light)));
+  await C.db.from('reports').update({ status: 'approved' }).in('id', [light, twin, harass]);
+  check('Harassment cannot be marked fixed', Boolean(await fix(B, harass)));
+  const e1 = await fix(B, light);
+  check('One other user saying "fixed" is accepted but not enough', !e1 && !(await isFixed(light)), e1?.message);
+  check('The same user cannot say "fixed" twice', (await fix(B, light))?.code === '23505');
+  const { error: directFix } = await C.db.from('reports').update({ fixed_at: new Date().toISOString() }).eq('id', twin);
+  check('Nobody can set fixed_at directly', Boolean(directFix));
+  const { data: seesFix } = await A.db.from('report_fixes').select('user_id').eq('report_id', light);
+  check("Users cannot see who else said \"fixed\"", seesFix?.length === 0);
+  const { data: anonFix, error: anonFixErr } = await anon.from('report_fixes').select('report_id').limit(1);
+  check('Logged-out visitors cannot read fix answers', Boolean(anonFixErr) || anonFix?.length === 0);
+  await fix(A, light);
+  check('A second person makes it fixed', await isFixed(light));
+  check('Another report of the same problem 22 m away closes with it', await isFixed(twin));
+  const { error: bReopen } = await B.db.rpc('reopen_report', { rid: light });
+  check('A normal user cannot reopen a fixed report', Boolean(bReopen) && (await isFixed(light)));
+  const { error: cReopen } = await C.db.rpc('reopen_report', { rid: twin });
+  check('An admin can reopen it, together with its twin', !cReopen && !(await isFixed(light)) && !(await isFixed(twin)), cReopen?.message);
+  await fix(A, light);
+  check('The reporter alone can mark their own report fixed, but not close the twin', (await isFixed(light)) && !(await isFixed(twin)));
+  await A.db.from('report_fixes').delete().eq('report_id', light);
+  check('Taking the answer back reopens it', !(await isFixed(light)));
+  await fix(C, light);
+  check('An admin alone can mark it fixed', (await isFixed(light)) && (await isFixed(twin)));
+
   // Trips
   const eta = new Date(Date.now() + 3600e3).toISOString();
   const { error: directTrip } = await A.db.from('trips').insert({ source_name: 'x', dest_name: 'y', eta });

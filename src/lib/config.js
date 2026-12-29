@@ -60,6 +60,23 @@ export const REPORT_RADIUS_KM = 0.05; // 50 m
 export const SAME_PROBLEM_KM = 0.05; // 50 m
 export const MERGE_CATEGORIES = ['lighting', 'cctv', 'isolated'];
 
+// "Already reported here. Confirm it?" is offered only for reports newer than this. An older one has lost
+// half its weight, so a new report is more useful than one more confirmation.
+export const DUPLICATE_MAX_DAYS = 30;
+
+// "Is this fixed?" (street problems only, i.e. MERGE_CATEGORIES): this many people must say so. The reporter
+// or an admin is enough alone. Keep in sync with update_report_fix() in 004_report_fixes.sql.
+export const FIX_VOTES = 2;
+
+// Risky parts of a route on the map: the route within radiusKm of a problem that counts against it.
+// Level by the summed risk of the problems there (severity × freshness × time × confirmations).
+export const STRETCH = {
+  radiusKm: 0.1,
+  minRisk: 0.5, // fainter (old) problems are not coloured
+  highRisk: 4,
+  colors: { some: '#e08a00', high: '#d11a2a' },
+};
+
 // Risk → points: 100 × (1 − e^(−RISK_SCALE_K × totalRisk / 100)).
 // Route length plays no part, so a longer route never makes the same danger look smaller. Each further
 // problem adds a bit less, so the points stay below 100 and bad routes can still be compared.
