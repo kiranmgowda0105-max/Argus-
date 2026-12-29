@@ -209,13 +209,16 @@ A **weighted spatial risk model, not machine learning**. Every number can be exp
 | Freshness | `0.5 ^ (ageInDays / 30)` | Loses half its weight every 30 days |
 | Time of day | night (21:00–05:00) ×1.6; evening (17:00–21:00) ×1.3; otherwise ×1.0 | Uses the planned departure time, or the current time |
 | Confirmation boost | `1 + 0.1 × min(confirmCount, 5)` | At most +50% |
+| Dark hours | 18:30–06:00 | "Poor lighting" reports count only in the dark; a broken streetlight is no problem at noon |
+| Same problem | 50 m | Lighting, CCTV or isolated reports of the same category this close are **one** problem: the newest counts, the others act as confirmations. Harassment reports are never merged, because each may be a separate incident |
 | Report distance | 50 m from the route line | Counts only if within this distance |
-| Risk scale `k` | 10 | Risk per km → points out of 100 |
+| Risk scale `k` | 2 | `100 × (1 − e^(−k × totalRisk / 100))`. Route length plays no part, so a longer route can't make the same danger look smaller; each further problem adds a bit less, so bad routes can still be compared |
+| Data confidence | Low / Medium / High | How much is known, shown beside the score and never changing it. Covered = share of the route with a report within 250 m or a rating on the same road, from the last 90 days. High: ≥ 60%, ≥ 5 items, all street data loaded. Medium: ≥ 25%, ≥ 2 items |
 | Base score | 60 | Where a route with no reports and no known safety features starts |
 | Police bonus | up to +10 | `10 × share of route within 500 m of a police station` |
 | Activity bonus | up to +10 | `10 × share of route within 100 m of a shop, eatery, ATM, fuel pump, hospital or station`. **At night only places known to be open at the departure time (or 24/7) count**; by day/evening, places not known to be closed count. Uses the OSM `opening_hours` tag (`src/lib/openingHours.js`). |
 | Main-road bonus | up to +10 | `10 × share of route within 30 m of a trunk, primary or secondary road` |
-| Lighting bonus | up to +10 | By day: full +10 (daylight). Evening/night: `10 × share of route within 30 m of a lit road`. A road counts as lit if tagged `lit=yes`, or if it is a main road not tagged `lit=no` (assumption: few Bengaluru roads are tagged, but main roads have street lights). |
+| Lighting bonus | up to +10 | In daylight (06:00–18:30): full +10. In the dark: `10 × share of route within 30 m of a lit road`. A road counts as lit if tagged `lit=yes`, or if it is a main road not tagged `lit=no` (assumption: few Bengaluru roads are tagged, but main roads have street lights). |
 | Route-rating adjustment | −10 to +10 | From post-trip ratings on overlapping roads (within 25 m). Each rating's weight = overlap share × freshness. Average pulled towards 3★ by 1 "virtual" neutral rating. `adj = 10 × (avg − 3) / 2`. |
 | Sampling step | 100 m | For all environment and rating coverage |
 | Final score | `clamp(60 + police + activity + mainRoad + lighting + ratingAdj − riskPoints, 0, 100)` | Higher is safer |
@@ -226,13 +229,13 @@ A **weighted spatial risk model, not machine learning**. Every number can be exp
 ### 7.2 Algorithm
 1. Build a Turf `lineString` from the route's `[lng, lat]` points.
 2. Compute `lengthKm`.
-3. For each **approved** report: `d = pointToLineDistance` (km). Include it if `d ≤ 0.05`.
-4. `reportRisk = severity × freshness × timeMult × confirmationBoost`. Save `{id, category, ageDays, confirmCount, risk}` for the explanation.
-5. `riskPoints = min(100, k × totalRisk / lengthKm)`.
-6. Sample a point every 100 m (routes under 300 m: only start and end). For each sample check: police station within 500 m; a counted place within 100 m (night: open/24 h only); main road within 30 m; lit road within 30 m. Each bonus = `10 × share of samples` (lighting = 10 by day).
+3. Merge duplicate **approved** reports of the same street problem. For each problem: `d = pointToLineDistance` (km). Include it if `d ≤ 0.05`.
+4. `reportRisk = severity × freshness × timeMult × confirmationBoost` (0 for lighting in daylight). Save `{id, category, ageDays, confirmCount, risk}` for the explanation.
+5. `riskPoints = 100 × (1 − e^(−k × totalRisk / 100))`.
+6. Sample a point every 100 m (routes under 300 m: only start and end). For each sample check: police station within 500 m; a counted place within 100 m (night: open/24 h only); main road within 30 m; lit road within 30 m. Each bonus = `10 × share of samples` (lighting = 10 in daylight).
 7. Ratings: for each route rating, overlap = share of samples within 25 m of its line; weight = overlap × freshness; `avg = (Σ w·stars + 3) / (Σ w + 1)`; `ratingAdj = 10 × (avg − 3) / 2`.
 8. `score = clamp(60 + bonuses + ratingAdj − riskPoints, 0, 100)`.
-9. Return `{ score, lengthKm, durationMin, riskPoints, bonus{police, activity, mainRoad, lighting}, coverage{…}, ratingAdj, factors[] }`.
+9. Return `{ score, lengthKm, durationMin, riskPoints, bonus{police, activity, mainRoad, lighting}, coverage{…}, ratingAdj, confidence{level, coverage, items, sampleItems}, factors[] }`.
 
 ### 7.3 Pseudocode
 ```
@@ -240,31 +243,32 @@ function scoreRoute(route, ctx, when):            // ctx = reports, OSM data, ra
     line     = turf.lineString(route.coordinates)
     lengthKm = turf.length(line)
     total = 0
-    for r in ctx.reports (approved only):
+    for r in ctx.problems (approved reports, duplicates merged):
+        if r.category == 'lighting' and not isDark(when): continue
         if turf.pointToLineDistance(point(r.lng, r.lat), line) <= 0.05:
             total += r.severity * 0.5 ** (ageDays(r) / 30)
                      * timeMult(when) * (1 + 0.1 * min(r.confirm_count, 5))
-    riskPoints = min(100, K * total / lengthKm)
+    riskPoints = 100 * (1 - exp(-K * total / 100))
     samples    = points every 100 m along the route
     police     = 10 * share(samples within 500 m of a police station)
     activity   = 10 * share(samples within 100 m of a place counted at `when`)
     mainRoad   = 10 * share(samples within 30 m of a main road)
-    lighting   = isDay(when) ? 10 : 10 * share(samples within 30 m of a lit road)
+    lighting   = not isDark(when) ? 10 : 10 * share(samples within 30 m of a lit road)
     ratingAdj  = 10 * (shrunkWeightedAvgStars - 3) / 2   // 0 if no overlapping ratings
     score      = clamp(60 + police + activity + mainRoad + lighting + ratingAdj - riskPoints, 0, 100)
 ```
 
 ### 7.4 Worked example (illustrative only, don't quote in the demo)
-*This example shows the risk part only and predates the base-60 formula; the risk numbers are unchanged and are checked by a unit test.*
+*Risk part only; route A is checked by a unit test.*
 Night departure (×1.6):
 
 | | Route A (4.2 km, 12 min) | Route B (4.9 km, 14 min) |
 |---|---|---|
 | Reports | Isolated (10 d, 2 conf) 4.57; Harassment (5 d, 3 conf) 9.27; Lighting (20 d, 1 conf) 3.33 | Lighting (15 d, 2 conf) 4.07; CCTV (25 d, 0 conf) 1.80 |
-| Total risk / per km | 17.16 / 4.09 | 5.87 / 1.20 |
-| riskPoints | 40.9 | 12.0 |
-| Police coverage / bonus | 10% / +1.5 | 70% / +10.5 |
-| **Score** | **≈ 61** | **≈ 98.5** |
+| Total risk | 17.16 | 5.87 |
+| riskPoints | 29.0 | 11.1 |
+| Police coverage / bonus | 10% / +1.0 | 70% / +7.0 |
+| **Score (base 60, no other bonuses)** | **≈ 32** | **≈ 56** |
 
 The app recommends B: 0.7 km and about 2 minutes longer, but far safer.
 
@@ -277,7 +281,7 @@ For each route, show the score, then "Starts at 60" and one line per factor. For
 - "+6.0 points: 60% is on lit roads" (by day: "Daylight: the whole route counts as lit")
 - "+2.1 points: 3 trip ratings on shared roads (avg 4.3★)"
 
-The point value of a report = its share of riskPoints (`k × risk / lengthKm`, scaled down if riskPoints was capped at 100).
+The point value of a report = its share of riskPoints (`riskPoints × risk / totalRisk`). The panel also explains the data confidence, including how much of it is sample data.
 
 ### 7.6 Fastest ↔ safest slider
 `blended = (1 − s) × timeScore + s × safetyScore`, where `s ∈ [0, 1]` and `timeScore = 100 × fastestDuration / routeDuration`. Recommend the route with the highest blended value, and show its extra km and minutes compared with the fastest route.

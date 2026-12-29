@@ -1,4 +1,4 @@
-import { CATEGORY_LABELS, SCORE_DISCLAIMER } from '../lib/config.js';
+import { CATEGORY_LABELS, CONFIDENCE_LABELS, SCORE_DISCLAIMER } from '../lib/config.js';
 import { bandFor } from '../lib/scoring.js';
 import { SampleBadge } from './Badges.jsx';
 
@@ -14,9 +14,19 @@ function ageText(days) {
 const TIME_TEXT = { night: ', night-time', evening: ', evening', day: '' };
 
 function reportLine(f) {
-  const what = `${CATEGORY_LABELS[f.category] ?? f.category} report ${ageText(f.ageDays)}`;
-  const conf = f.confirmCount > 0 ? `, confirmed by ${f.confirmCount} user${f.confirmCount > 1 ? 's' : ''}` : '';
+  const label = CATEGORY_LABELS[f.category] ?? f.category;
+  const what = f.merged > 1 ? `${label}: ${f.merged} reports of the same problem, latest ${ageText(f.ageDays)}` : `${label} report ${ageText(f.ageDays)}`;
+  const others = f.confirmCount - (f.merged - 1);
+  const conf = others > 0 ? `, confirmed by ${others} user${others > 1 ? 's' : ''}` : '';
+  if (f.category === 'lighting' && !f.risk) return `${what}${conf}. Does not count in daylight`;
   return `${what}${conf}${TIME_TEXT[f.timeBand] ?? ''}`;
+}
+
+function confidenceText(c, envLoaded) {
+  if (!envLoaded) return 'Street data has not loaded yet.';
+  if (!c.items) return 'Nobody has reported or rated anything near this route in the last 90 days. That does not mean it is safe.';
+  const sample = c.sampleItems ? (c.sampleItems === c.items ? ' All of it is sample data.' : ` ${c.sampleItems} of these are sample data.`) : '';
+  return `${c.items} recent report${c.items > 1 ? 's or ratings' : ' or rating'} near ${pct(c.coverage)} of the route.${sample}`;
 }
 
 function envLine(f, night) {
@@ -70,6 +80,10 @@ export default function WhyPanel({ route, index }) {
           <span className="block text-xs font-bold">{band.label}</span>
         </p>
       </div>
+
+      <p className="border-b border-line px-4 py-3 text-sm leading-snug">
+        <b>Data confidence: {CONFIDENCE_LABELS[s.confidence.level]}.</b> {confidenceText(s.confidence, s.envLoaded)}
+      </p>
 
       <ul className="divide-y divide-line px-4 text-sm">
         <Row points={null}><span className="font-semibold">Every route starts at {s.base}</span></Row>

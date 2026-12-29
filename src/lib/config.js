@@ -44,6 +44,10 @@ export const TIME_BANDS = {
   day: { label: 'Day', mult: 1.0 },
 };
 
+// Hours when streets are dark in Bengaluru (sunset is about 17:50–18:50, sunrise 05:55–06:45).
+// A "Poor lighting" report counts only then, and daylight gives the full lighting bonus outside them.
+export const DARK = { from: 18.5, to: 6 }; // 18:30–06:00
+
 // Confirmation boost: 1 + CONFIRM_STEP × min(confirmCount, CONFIRM_CAP)  → at most +50%
 export const CONFIRM_STEP = 0.1;
 export const CONFIRM_CAP = 5;
@@ -51,9 +55,28 @@ export const CONFIRM_CAP = 5;
 // A report counts only if it is within this distance of the route line.
 export const REPORT_RADIUS_KM = 0.05; // 50 m
 
-// Risk scale k: converts risk per km into points out of 100.
-export const RISK_SCALE_K = 10;
+// Several reports of the same street problem within this distance are ONE problem: the newest one counts
+// and the others act as confirmations. Harassment is left out: each report may be a separate incident.
+export const SAME_PROBLEM_KM = 0.05; // 50 m
+export const MERGE_CATEGORIES = ['lighting', 'cctv', 'isolated'];
+
+// Risk → points: 100 × (1 − e^(−RISK_SCALE_K × totalRisk / 100)).
+// Route length plays no part, so a longer route never makes the same danger look smaller. Each further
+// problem adds a bit less, so the points stay below 100 and bad routes can still be compared.
+// 2 keeps a typical 5 km route close to the scores of the earlier per-km formula.
+export const RISK_SCALE_K = 2;
 export const MAX_RISK_POINTS = 100;
+
+// --- Data confidence -------------------------------------------------------
+// How much is known about a route, separate from how safe it looks. Covered = share of the route with a
+// report within 250 m, or a trip rating on the same road, from the last 90 days.
+export const CONFIDENCE = {
+  radiusKm: 0.25,
+  maxAgeDays: 90,
+  high: { coverage: 0.6, items: 5 },
+  medium: { coverage: 0.25, items: 2 },
+};
+export const CONFIDENCE_LABELS = { low: 'Low', medium: 'Medium', high: 'High' };
 
 // --- Environment bonuses from OpenStreetMap -------------------------------
 // Each bonus = max × share of the route's 100 m sample points that meet the condition.

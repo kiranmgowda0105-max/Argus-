@@ -48,10 +48,13 @@ tests/          scoring.test.js, openingHours.test.js, tripMonitor.test.js, help
 | Freshness | `0.5 ^ (ageDays / 30)` |
 | Time multiplier | night 21:00–05:00 ×1.6; evening 17:00–21:00 ×1.3; else ×1.0 (departure time or now) |
 | Confirmation boost | `1 + 0.1 × min(confirmCount, 5)` (max +50%) |
+| Dark hours (`DARK`) | 18:30–06:00: lighting reports count only then; lighting bonus is full outside them |
+| Same problem | lighting/cctv/isolated reports ≤ 50 m apart = one problem (newest leads, others = confirmations); harassment never merged |
 | Report distance | ≤ 50 m (0.05 km) from route line |
-| Risk scale k | 10 → `riskPoints = min(100, k × totalRisk / lengthKm)` |
+| Risk scale k | 2 → `riskPoints = 100 × (1 − e^(−k × totalRisk / 100))`; route length plays no part |
+| Data confidence (shown, never changes the score) | share of route with a report ≤ 250 m or overlapping rating from the last 90 days: high ≥ 60% and ≥ 5 items and all street data loaded; medium ≥ 25% and ≥ 2 items; else low |
 | Base score | 60 |
-| Environment bonuses (OSM) | each `10 × share of 100 m samples`: police ≤ 500 m · activity ≤ 100 m (night: only open/24 h places, via `opening_hours`) · main road (trunk/primary/secondary) ≤ 30 m · lit road ≤ 30 m (day = full 10; main roads count as lit unless `lit=no`) |
+| Environment bonuses (OSM) | each `10 × share of 100 m samples`: police ≤ 500 m · activity ≤ 100 m (night: only open/24 h places, via `opening_hours`) · main road (trunk/primary/secondary) ≤ 30 m · lit road ≤ 30 m (daylight = full 10; main roads count as lit unless `lit=no`) |
 | Route ratings | overlap (≤ 25 m) × freshness weighted, shrunk to 3★ with prior 1; `adj = 10 × (avg − 3) / 2` (±10) |
 | Score | `clamp(60 + police + activity + mainRoad + lighting + ratingAdj − riskPoints, 0, 100)` |
 | Bands | green 70–100, amber 40–69, red < 40 |

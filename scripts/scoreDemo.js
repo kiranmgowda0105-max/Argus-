@@ -23,7 +23,7 @@ for (const [trip, raw] of Object.entries(data)) {
       return { ...route, safety: scoreRoute(route, ctx, { when, now }) };
     });
     const rec = recommend(scored, 0.5);
-    const cells = scored.map((r) => `${r.id} ${r.distanceKm.toFixed(1)}km/${r.durationMin.toFixed(0)}min ${r.safety.score.toFixed(1)} (${r.safety.reportCount} rep, rating ${r.safety.ratingAdj >= 0 ? '+' : ''}${r.safety.ratingAdj.toFixed(1)})`);
+    const cells = scored.map((r) => `${r.id} ${r.distanceKm.toFixed(1)}km/${r.durationMin.toFixed(0)}min ${r.safety.score.toFixed(1)} (${r.safety.reportCount} rep, data ${r.safety.confidence.level}, rating ${r.safety.ratingAdj >= 0 ? '+' : ''}${r.safety.ratingAdj.toFixed(1)})`);
     console.log(`  ${label}: ${cells.join(' | ')}  -> ${rec.recommendedId}`);
   }
 }

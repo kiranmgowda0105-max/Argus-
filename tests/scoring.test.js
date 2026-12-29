@@ -8,6 +8,8 @@ import {
   bandFor,
   recommend,
   placeCountsAt,
+  riskToPoints,
+  isDark,
 } from '../src/lib/scoring.js';
 import { BASE_SCORE } from '../src/lib/config.js';
 
@@ -79,7 +81,8 @@ describe('freshness decay', () => {
     const route = straightRoute(2);
     const fresh = score(route, { reports: [report(at(1), { created_at: daysAgo(0) })] });
     const old = score(route, { reports: [report(at(1), { created_at: daysAgo(60) })] });
-    expect(old.riskPoints).toBeCloseTo(fresh.riskPoints * 0.25, 6);
+    expect(fresh.riskPoints).toBeCloseTo(riskToPoints(5), 6);
+    expect(old.riskPoints).toBeCloseTo(riskToPoints(5 * 0.25), 6);
   });
 });
 
@@ -89,7 +92,8 @@ describe('time of day', () => {
     const reports = [report(at(1))];
     const day = score(route, { reports }, DAY);
     const night = score(route, { reports }, NIGHT);
-    expect(night.riskPoints).toBeCloseTo(day.riskPoints * 1.6, 6);
+    expect(day.riskPoints).toBeCloseTo(riskToPoints(5), 6);
+    expect(night.riskPoints).toBeCloseTo(riskToPoints(5 * 1.6), 6);
     expect(night.score).toBeLessThan(day.score);
   });
   it('uses the right band at the boundaries', () => {
@@ -109,7 +113,8 @@ describe('score range and baseline', () => {
     const route = straightRoute(1);
     const reports = Array.from({ length: 30 }, (_, i) => report(at(i / 30), { confirm_count: 5 }));
     const r = score(route, { reports }, NIGHT);
-    expect(r.riskPoints).toBe(100);
+    expect(r.riskPoints).toBeGreaterThan(99);
+    expect(r.riskPoints).toBeLessThanOrEqual(100);
     expect(r.score).toBe(0);
   });
   it('never goes above 100 and reaches 100 with every bonus', () => {
@@ -154,7 +159,7 @@ describe('moderation', () => {
 });
 
 describe('worked example (handbook 7.4, route A risk)', () => {
-  it('gives about 40.9 risk points on a 4.2 km route at night', () => {
+  it('gives about 29 risk points for a total risk of 17.16 at night', () => {
     const route = straightRoute(4.2);
     const reports = [
       report(at(1), { category: 'isolated', created_at: daysAgo(10), confirm_count: 2 }),
@@ -163,7 +168,7 @@ describe('worked example (handbook 7.4, route A risk)', () => {
     ];
     const r = score(route, { reports }, NIGHT);
     expect(r.lengthKm).toBeCloseTo(4.2, 2);
-    expect(r.riskPoints).toBeCloseTo(40.9, 0);
+    expect(r.riskPoints).toBeCloseTo(29.0, 0);
   });
 });
 
@@ -269,12 +274,84 @@ describe('explanation factors', () => {
     expect(r.factors.find((f) => f.type === 'police').points).toBeCloseTo(r.bonus.police, 10);
     for (const t of ['activity', 'mainRoad', 'lighting']) expect(r.factors.some((f) => f.type === t)).toBe(true);
   });
-  it('scales factor points down when risk points are capped at 100', () => {
+  it('still adds up when many reports flatten out near 100', () => {
     const route = straightRoute(1);
     const reports = Array.from({ length: 30 }, (_, i) => report(at(i / 30)));
     const r = score(route, { reports }, NIGHT);
     const sum = r.factors.filter((f) => f.type === 'report').reduce((s, f) => s + f.points, 0);
-    expect(sum).toBeCloseTo(-100, 6);
+    expect(sum).toBeCloseTo(-r.riskPoints, 6);
+    expect(r.riskPoints).toBeLessThan(100);
+  });
+});
+
+describe('poor lighting counts only in the dark', () => {
+  const route = straightRoute(2);
+  const reports = [report(at(1), { category: 'lighting' })];
+  const time = (h, m = 0) => new Date(2026, 10, 29, h, m);
+  it('costs nothing at noon but does at night', () => {
+    expect(score(route, { reports }, DAY).riskPoints).toBe(0);
+    expect(score(route, { reports }, DAY).factors[0]).toMatchObject({ category: 'lighting', points: 0 });
+    expect(score(route, { reports }, NIGHT).riskPoints).toBeGreaterThan(0);
+  });
+  it('starts at 18:30 and ends at 06:00', () => {
+    expect([time(18, 29), time(18, 30), time(5, 59), time(6)].map(isDark)).toEqual([false, true, true, false]);
+  });
+  it('other categories still count at noon', () => {
+    for (const category of ['harassment', 'isolated', 'cctv']) expect(score(route, { reports: [report(at(1), { category })] }, DAY).riskPoints).toBeGreaterThan(0);
+  });
+});
+
+describe('route length does not dilute danger', () => {
+  it('the same report costs the same on a 2 km and an 8 km route', () => {
+    const reports = [report(at(1))];
+    expect(score(straightRoute(8), { reports }).riskPoints).toBeCloseTo(score(straightRoute(2), { reports }).riskPoints, 6);
+  });
+  it('more problems always cost more', () => {
+    const risk = (n) => score(straightRoute(8), { reports: Array.from({ length: n }, (_, i) => report(at(i))) }, NIGHT).riskPoints;
+    expect(risk(2)).toBeGreaterThan(risk(1));
+    expect(risk(8)).toBeGreaterThan(risk(7));
+  });
+});
+
+describe('duplicate reports', () => {
+  const route = straightRoute(2);
+  const five = (category) => Array.from({ length: 5 }, (_, i) => report(at(1 + i * 0.005), { category, created_at: daysAgo(i) }));
+  it('five reports of one broken light are one problem with four confirmations', () => {
+    const r = score(route, { reports: five('lighting') }, NIGHT);
+    expect(r.reportCount).toBe(1);
+    expect(r.factors[0]).toMatchObject({ merged: 5, confirmCount: 4 });
+    const one = score(route, { reports: [report(at(1), { category: 'lighting', confirm_count: 4 })] }, NIGHT);
+    expect(r.riskPoints).toBeCloseTo(one.riskPoints, 6);
+  });
+  it('different places, categories and harassment incidents stay separate', () => {
+    expect(score(route, { reports: [report(at(0.5), { category: 'cctv' }), report(at(0.6), { category: 'cctv' })] }).reportCount).toBe(2);
+    expect(score(route, { reports: [report(at(1), { category: 'cctv' }), report(at(1), { category: 'isolated' })] }).reportCount).toBe(2);
+    expect(score(route, { reports: five('harassment') }).reportCount).toBe(5);
+  });
+  it('a merged problem counts if any of its reports is within 50 m', () => {
+    const reports = [report(at(1, 0.07), { category: 'cctv' }), report(at(1, 0.03), { category: 'cctv', created_at: daysAgo(3) })];
+    expect(score(route, { reports }).reportCount).toBe(1);
+  });
+});
+
+describe('data confidence', () => {
+  const route = straightRoute(2);
+  const spread = Array.from({ length: 6 }, (_, i) => report(at(i * 0.4), { category: 'cctv' }));
+  const level = (data) => score(route, data).confidence.level;
+  it('is low with no data, a single report, or no street data', () => {
+    expect(level({ envLoaded: true })).toBe('low');
+    expect(level({ envLoaded: true, reports: [report(at(1))] })).toBe('low');
+    expect(level({ reports: spread })).toBe('low');
+  });
+  it('rises with recent data along the route', () => {
+    expect(level({ envLoaded: true, reports: spread.slice(0, 2) })).toBe('medium');
+    expect(level({ envLoaded: true, reports: spread })).toBe('high');
+    expect(level({ envLoaded: true, envComplete: false, reports: spread })).toBe('medium');
+  });
+  it('ignores old data and counts sample data separately', () => {
+    expect(level({ envLoaded: true, reports: spread.map((r) => ({ ...r, created_at: daysAgo(120) })) })).toBe('low');
+    const c = score(route, { envLoaded: true, reports: spread.map((r, i) => ({ ...r, is_sample: i < 4 })) }).confidence;
+    expect(c).toMatchObject({ items: 6, sampleItems: 4 });
   });
 });
 

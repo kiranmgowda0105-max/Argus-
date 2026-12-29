@@ -14,6 +14,10 @@ import {
   CONFIRM_STEP,
   CONFIRM_CAP,
   REPORT_RADIUS_KM,
+  DARK,
+  SAME_PROBLEM_KM,
+  MERGE_CATEGORIES,
+  CONFIDENCE,
   RISK_SCALE_K,
   MAX_RISK_POINTS,
   ENV,
@@ -47,13 +51,44 @@ export function timeBand(when = new Date()) {
   return { id: 'day', ...TIME_BANDS.day };
 }
 
+export function isDark(when = new Date()) {
+  const h = when.getHours() + when.getMinutes() / 60;
+  return h >= DARK.from || h < DARK.to;
+}
+
 export function ageInDays(item, now = new Date()) {
   return (now.getTime() - new Date(item.created_at).getTime()) / DAY_MS;
 }
 
 export function reportRisk(report, when, now) {
+  if (report.category === 'lighting' && !isDark(when)) return 0; // a dark street is not a problem at noon
   const severity = report.severity ?? SEVERITY[report.category] ?? 0;
   return severity * freshness(ageInDays(report, now)) * timeBand(when).mult * confirmationBoost(report.confirm_count);
+}
+
+// Total risk → points out of 100 (see RISK_SCALE_K).
+export const riskToPoints = (totalRisk) => MAX_RISK_POINTS * (1 - Math.exp((-RISK_SCALE_K * totalRisk) / MAX_RISK_POINTS));
+
+// Reports of the same street problem close together → one problem. The newest report leads; every other
+// report counts as one confirmation. spots = all their positions, so a route near any of them is affected.
+export function mergeReports(reports, project = makeProjector()) {
+  const problems = [];
+  const newestFirst = [...reports].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  for (const r of newestFirst) {
+    const [x, y] = project(r.lng, r.lat);
+    const same = MERGE_CATEGORIES.includes(r.category)
+      ? problems.find((p) => p.category === r.category && Math.hypot(p.x - x, p.y - y) <= SAME_PROBLEM_KM)
+      : null;
+    if (same) {
+      same.spots.push([r.lng, r.lat]);
+      same.merged++;
+      same.confirm_count += 1 + (r.confirm_count ?? 0);
+      same.is_sample = same.is_sample || !!r.is_sample;
+    } else {
+      problems.push({ ...r, confirm_count: r.confirm_count ?? 0, is_sample: !!r.is_sample, x, y, merged: 1, spots: [[r.lng, r.lat]] });
+    }
+  }
+  return problems;
 }
 
 export function bandFor(score) {
@@ -77,13 +112,17 @@ export function placeCountsAt(place, when, band = timeBand(when)) {
 //   envLoaded: true once OSM data for the area has arrived
 // }
 
-export function prepareContext({ reports = [], police = [], activity = [], roads = [], ratings = [], envLoaded = false } = {}) {
+export function prepareContext({ reports = [], police = [], activity = [], roads = [], ratings = [], envLoaded = false, envComplete = envLoaded } = {}) {
   const project = makeProjector();
+  const approved = reports.filter((r) => !r.status || r.status === 'approved'); // only approved reports count
+  const problems = mergeReports(approved, project);
   const litRoads = roads.filter((r) => r.lit === 'yes' || (MAIN_ROADS_COUNT_AS_LIT && r.main && r.lit !== 'no'));
   return {
     project,
     envLoaded,
-    reports: reports.filter((r) => !r.status || r.status === 'approved'), // only approved reports count
+    envComplete, // false while some street data is still missing
+    problems,
+    problemGrid: pointGrid(problems, project, 0.25),
     policeGrid: pointGrid(police, project, 0.5),
     mainRoadGrid: lineGrid(roads.filter((r) => r.main), project, 0.1),
     litGrid: lineGrid(litRoads, project, 0.1),
@@ -116,50 +155,63 @@ export function scoreRoute(route, ctx, { when = new Date(), now = new Date() } =
   const lengthKm = length(line);
   const band = timeBand(when);
 
-  // 1. Reports within 50 m of the route → risk points.
+  // 1. Reported problems within 50 m of the route → risk points.
   const hits = [];
-  for (const r of ctx.reports) {
-    const d = pointToLineDistance(point([r.lng, r.lat]), line); // km
+  for (const r of ctx.problems) {
+    const d = Math.min(...r.spots.map((p) => pointToLineDistance(point(p), line))); // km
     if (d > REPORT_RADIUS_KM) continue;
     hits.push({
       id: r.id,
       category: r.category,
       ageDays: ageInDays(r, now),
-      confirmCount: r.confirm_count ?? 0,
-      isSample: !!r.is_sample,
+      confirmCount: r.confirm_count,
+      merged: r.merged, // number of reports of this same problem
+      isSample: r.is_sample,
       risk: reportRisk(r, when, now),
     });
   }
   const totalRisk = hits.reduce((s, h) => s + h.risk, 0);
-  const perKm = RISK_SCALE_K / Math.max(lengthKm, 0.001);
-  const rawRiskPoints = totalRisk * perKm;
-  const riskPoints = Math.min(MAX_RISK_POINTS, rawRiskPoints);
-  const capScale = rawRiskPoints > 0 ? riskPoints / rawRiskPoints : 1; // shrink each factor if capped
+  const riskPoints = riskToPoints(totalRisk);
+  const perRisk = totalRisk > 0 ? riskPoints / totalRisk : 0; // each problem's share, for the explanation
 
   // 2. Environment: share of 100 m sample points meeting each condition.
   const samples = sampleLine(route.coordinates, SAMPLE_STEP_KM, SHORT_ROUTE_KM, ctx.project);
   const activityGrid = activityGridFor(ctx, when, band);
   let nPolice = 0, nActive = 0, nMain = 0, nLit = 0;
   const ratingHits = new Map(); // rating id → number of samples near it
+  const recent = (item) => ageInDays(item, now) <= CONFIDENCE.maxAgeDays;
+  const known = new Map(); // recent community items near the route: id → is it sample data?
+  let nKnown = 0;
   for (const [x, y] of samples) {
     if (ctx.policeGrid.any(x, y, ENV.police.radiusKm)) nPolice++;
     if (activityGrid.any(x, y, ENV.activity.radiusKm)) nActive++;
     if (ctx.mainRoadGrid.any(x, y, ENV.mainRoad.radiusKm)) nMain++;
     if (ctx.litGrid.any(x, y, ENV.lighting.radiusKm)) nLit++;
     const seen = new Set();
+    let covered = false;
+    ctx.problemGrid.near(x, y, CONFIDENCE.radiusKm, (r) => {
+      if (!recent(r)) return;
+      covered = true;
+      known.set(`p${r.id}`, r.is_sample);
+    });
     ctx.ratingGrid.near(x, y, RATING.radiusKm, (r) => {
       if (!seen.has(r.id)) {
         seen.add(r.id);
         ratingHits.set(r.id, (ratingHits.get(r.id) ?? 0) + 1);
+        if (recent(r)) {
+          covered = true;
+          known.set(`r${r.id}`, !!r.is_sample);
+        }
       }
     });
+    if (covered) nKnown++;
   }
   const n = samples.length;
   const coverage = {
     police: nPolice / n,
     activity: nActive / n,
     mainRoad: nMain / n,
-    lighting: band.id === 'day' ? 1 : nLit / n, // daylight: the whole route counts as lit
+    lighting: isDark(when) ? nLit / n : 1, // daylight: the whole route counts as lit
   };
   const bonus = {
     police: ENV.police.max * coverage.police,
@@ -189,18 +241,23 @@ export function scoreRoute(route, ctx, { when = new Date(), now = new Date() } =
 
   // Explanation list (7.5): biggest report first, then environment, then ratings.
   const factors = hits
-    .map((h) => ({ type: 'report', ...h, points: -h.risk * perKm * capScale, timeBand: band.id }))
+    .map((h) => ({ type: 'report', ...h, points: h.risk ? -h.risk * perRisk : 0, timeBand: band.id }))
     .sort((a, b) => a.points - b.points);
   for (const k of ['police', 'activity', 'mainRoad', 'lighting']) {
-    factors.push({ type: k, coverage: coverage[k], points: bonus[k], daylight: k === 'lighting' && band.id === 'day' });
+    factors.push({ type: k, coverage: coverage[k], points: bonus[k], daylight: k === 'lighting' && !isDark(when) });
   }
   if (usedRatings.length) {
     const avg = wSum ? wrSum / wSum : 0;
     factors.push({ type: 'ratings', count: usedRatings.length, avg, points: ratingAdj, isSample: usedRatings.some((r) => r.isSample) });
   }
 
+  // 5. How much is known (shown next to the score, never changes it).
+  const confidence = confidenceFor({ coverage: nKnown / n, items: known.size, envLoaded: ctx.envLoaded, envComplete: ctx.envComplete });
+  confidence.sampleItems = [...known.values()].filter(Boolean).length;
+
   return {
     score,
+    confidence,
     band: bandFor(score).id,
     base: BASE_SCORE,
     lengthKm,
@@ -215,6 +272,15 @@ export function scoreRoute(route, ctx, { when = new Date(), now = new Date() } =
     timeBand: band,
     factors,
   };
+}
+
+// coverage = share of the route with recent community data near it; items = number of reports + ratings.
+export function confidenceFor({ coverage, items, envLoaded, envComplete }) {
+  const enough = (c) => coverage >= c.coverage && items >= c.items;
+  let level = 'low';
+  if (envLoaded && enough(CONFIDENCE.high) && envComplete) level = 'high';
+  else if (envLoaded && enough(CONFIDENCE.medium)) level = 'medium';
+  return { level, coverage, items };
 }
 
 // --- Fastest ↔ safest slider (7.6) --------------------------------------

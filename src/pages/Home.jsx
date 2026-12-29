@@ -131,8 +131,9 @@ export default function Home() {
         activity: env.activity,
         roads: env.road,
         envLoaded: envStatus.loaded > 0,
+        envComplete: envStatus.total > 0 && envStatus.loaded === envStatus.total,
       }),
-    [reports, ratings, env, envStatus.loaded]
+    [reports, ratings, env, envStatus.loaded, envStatus.total]
   );
 
   // Score every route in the browser. Changing the departure time re-scores instantly (no new API call).

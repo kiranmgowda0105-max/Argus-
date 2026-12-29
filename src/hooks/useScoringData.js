@@ -20,7 +20,7 @@ export function useScoringData(routes) {
   useEffect(() => {
     if (!routes.length) return;
     const controller = new AbortController();
-    const box = routesBBox(routes);
+    const box = routesBBox(routes, 0.0025); // ~275 m around: data confidence looks 250 m to each side
     setError('');
 
     // 1. Community data from Supabase (RLS: approved reports only for other users' rows).
