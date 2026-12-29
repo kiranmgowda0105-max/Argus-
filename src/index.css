@@ -81,3 +81,16 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* Names of matching places on the map picker: big enough to read and tap. */
+.leaflet-tooltip.place-label {
+  max-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1px solid rgb(16 33 43 / 0.2);
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-weight: 700;
+  color: var(--color-ink);
+  cursor: pointer;
+}

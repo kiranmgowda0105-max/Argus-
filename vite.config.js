@@ -82,6 +82,7 @@ function pwa() {
     },
     workbox: {
       globPatterns: ['**/*.{js,css,html,svg,png,ico,json,webmanifest}'],
+      globIgnores: ['**/places-index.json'], // 2 MB: downloaded only when the map picker is opened
       navigateFallback: '/index.html',
       navigateFallbackDenylist: [/^\/api\//],
       cleanupOutdatedCaches: true,
