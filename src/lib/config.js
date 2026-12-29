@@ -84,6 +84,17 @@ export const STRETCH = {
 export const RISK_SCALE_K = 2;
 export const MAX_RISK_POINTS = 100;
 
+// --- Route around reported problems ----------------------------------------
+// When the suggested routes pass problems, one more route is requested that keeps clear of them.
+export const AVOID = {
+  minRisk: 1, // problems weaker than this are not worth a detour
+  halfSizeKm: 0.06, // blocked square around each problem: 120 m wide
+  endsKm: 0.12, // never block the start or the destination itself
+  maxSpots: 20,
+  minGain: 3, // shown only if it scores this much better than every other route that is as fast…
+  maxTime: 1.5, // …and takes at most this many times as long as the fastest one
+};
+
 // --- Data confidence -------------------------------------------------------
 // How much is known about a route, separate from how safe it looks. Covered = share of the route with a
 // report within 250 m, or a trip rating on the same road, from the last 90 days.
@@ -100,12 +111,14 @@ export const CONFIDENCE_LABELS = { low: 'Low', medium: 'Medium', high: 'High' };
 export const ENV = {
   police: { max: 10, radiusKm: 0.5 }, // within 500 m of a police station
   activity: { max: 10, radiusKm: 0.1 }, // within 100 m of a shop/eatery/station (at night: only open or 24 h ones)
-  mainRoad: { max: 10, radiusKm: 0.03 }, // within 30 m of a trunk/primary/secondary road
+  mainRoad: { max: 10, radiusKm: 0.03 }, // within 30 m of a trunk/primary/secondary road (by day: full bonus for every road)
   lighting: { max: 10, radiusKm: 0.03 }, // within 30 m of a lit road (by day: full bonus, daylight)
 };
-// Assumption: main roads count as lit unless OSM says lit=no (most Bengaluru main roads have street lights
-// but few are tagged). Other roads count as lit only when tagged lit=yes.
-export const MAIN_ROADS_COUNT_AS_LIT = true;
+// In daylight every route gets the full main-road and lighting bonus: a small road is as good as a main road
+// unless people report a problem on it. After dark, main roads and lit roads get their bonus.
+// Most Bengaluru main roads have street lights but few are tagged in OpenStreetMap, so an untagged main road
+// counts as this much of a lit road. Not fully: it is a guess, and main roads already get their own bonus.
+export const ASSUMED_LIT = 0.5;
 
 export const SAMPLE_STEP_KM = 0.1; // sample a point every 100 m
 export const SHORT_ROUTE_KM = 0.3; // under 300 m: check only start and end points
@@ -113,8 +126,9 @@ export const SHORT_ROUTE_KM = 0.3; // under 300 m: check only start and end poin
 // --- Post-trip route ratings (collected in Phase 5) -----------------------
 // Each rating counts with weight = overlap share × freshness. The weighted average is pulled towards a
 // neutral 3 stars by RATING.prior "virtual ratings", so one review can't swing a score much.
-// adjustment = RATING.max × (average − 3) / 2   → between −10 and +10
-export const RATING = { max: 10, radiusKm: 0.025, prior: 1, neutral: 3 };
+// adjustment = RATING.max × (average − 3) / 2   → between −15 and +15
+// Larger than any single street bonus: what people say about a road counts more than its type.
+export const RATING = { max: 15, radiusKm: 0.025, prior: 1, neutral: 3 };
 
 export const RATING_TAGS = {
   well_lit: 'Well lit',

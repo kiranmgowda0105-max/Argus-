@@ -1,8 +1,10 @@
 // POST /api/routes — proxy to OpenRouteService so the API key stays on the server.
-// Body: { start: {lat, lng}, end: {lat, lng}, profile: 'foot-walking' | 'driving-car' }
+// Body: { start: {lat, lng}, end: {lat, lng}, profile: 'foot-walking' | 'driving-car', avoid?: [[lng, lat], ...] }
+// With avoid: one route that keeps clear of those spots (or none, if there is no way around).
 // Returns: { routes: [{ id, distanceKm, durationMin, coordinates: [[lng, lat]...], detour }], note }
 
 import { haversineKm } from '../src/lib/geo.js';
+import { AVOID } from '../src/lib/config.js';
 import { requireUser } from './_lib/auth.js';
 
 // api.openrouteservice.org was shut down in Nov 2026; ORS now lives under api.heigit.org (same API, same key).
@@ -14,8 +16,21 @@ const MAX_STRAIGHT_KM = 80;
 const isPoint = (p) =>
   p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && p.lat >= 6 && p.lat <= 37 && p.lng >= 68 && p.lng <= 98; // India
 
-async function orsRequest(profile, coordinates, alternatives, key) {
+// A square around each spot that the route may not enter.
+function avoidPolygons(spots) {
+  const dLat = AVOID.halfSizeKm / 111.2;
+  return {
+    type: 'MultiPolygon',
+    coordinates: spots.map(([lng, lat]) => {
+      const dLng = dLat / Math.cos((lat * Math.PI) / 180);
+      return [[[lng - dLng, lat - dLat], [lng + dLng, lat - dLat], [lng + dLng, lat + dLat], [lng - dLng, lat + dLat], [lng - dLng, lat - dLat]]];
+    }),
+  };
+}
+
+async function orsRequest(profile, coordinates, alternatives, key, avoid = null) {
   const body = { coordinates, instructions: false };
+  if (avoid) body.options = { avoid_polygons: avoidPolygons(avoid) };
   if (alternatives) body.alternative_routes = { target_count: 3, weight_factor: 1.6, share_factor: 0.6 };
   const res = await fetch(`${ORS_URL}/${profile}/geojson`, {
     method: 'POST',
@@ -69,6 +84,20 @@ export default async function handler(req, res) {
   if (straight > MAX_STRAIGHT_KM) return res.status(400).json({ error: `Places are too far apart (max about ${MAX_STRAIGHT_KM} km).` });
 
   const coords = [[start.lng, start.lat], [end.lng, end.lat]];
+
+  const { avoid } = req.body;
+  if (avoid !== undefined) {
+    const valid = Array.isArray(avoid) && avoid.length > 0 && avoid.length <= AVOID.maxSpots && avoid.every((p) => Array.isArray(p) && isPoint({ lng: p[0], lat: p[1] }));
+    if (!valid) return res.status(400).json({ error: `avoid must be 1 to ${AVOID.maxSpots} [lng, lat] points` });
+    try {
+      const [r] = await orsRequest(profile, coords, false, key, avoid);
+      return res.status(200).json({ routes: r ? [{ id: 'around', detour: false, ...r }] : [], note: null });
+    } catch (err) {
+      if (err.status === 429) return res.status(429).json({ error: 'Route service limit reached. Try again in a minute.' });
+      return res.status(200).json({ routes: [], note: 'No way around the reported problems.' }); // e.g. every road is blocked
+    }
+  }
+
   let routes;
   try {
     routes = await orsRequest(profile, coords, true, key);

@@ -219,9 +219,10 @@ A **weighted spatial risk model, not machine learning**. Every number can be exp
 | Base score | 60 | Where a route with no reports and no known safety features starts |
 | Police bonus | up to +10 | `10 × share of route within 500 m of a police station` |
 | Activity bonus | up to +10 | `10 × share of route within 100 m of a shop, eatery, ATM, fuel pump, hospital or station`. **At night only places known to be open at the departure time (or 24/7) count**; by day/evening, places not known to be closed count. Uses the OSM `opening_hours` tag (`src/lib/openingHours.js`). |
-| Main-road bonus | up to +10 | `10 × share of route within 30 m of a trunk, primary or secondary road` |
-| Lighting bonus | up to +10 | In daylight (06:00–18:30): full +10. In the dark: `10 × share of route within 30 m of a lit road`. A road counts as lit if tagged `lit=yes`, or if it is a main road not tagged `lit=no` (assumption: few Bengaluru roads are tagged, but main roads have street lights). |
-| Route-rating adjustment | −10 to +10 | From post-trip ratings on overlapping roads (within 25 m). Each rating's weight = overlap share × freshness. Average pulled towards 3★ by 1 "virtual" neutral rating. `adj = 10 × (avg − 3) / 2`. |
+| Main-road bonus | up to +10 | In daylight: full +10 for **every** road, so a small road is as good as a main road unless people report a problem on it. In the dark: `10 × share of route within 30 m of a trunk, primary or secondary road` |
+| Lighting bonus | up to +10 | In daylight (06:00–18:30): full +10. In the dark: `10 × share of route within 30 m of a lit road`. `lit=yes` counts fully. An untagged main road counts half (`ASSUMED_LIT`): most have street lights, but it is a guess and main roads already get their own bonus. |
+| Route-rating adjustment | −15 to +15 | From post-trip ratings on overlapping roads (within 25 m). Each rating's weight = overlap share × freshness. Average pulled towards 3★ by 1 "virtual" neutral rating. `adj = 15 × (avg − 3) / 2`. |
+| Route around problems | ≤ 20 spots | When the routes pass problems with risk ≥ 1, one more route is requested that keeps out of a 120 m square around each (OpenRouteService `avoid_polygons`). Shown only if it scores ≥ 3 more and takes ≤ 1.5× the fastest time |
 | Sampling step | 100 m | For all environment and rating coverage |
 | Final score | `clamp(60 + police + activity + mainRoad + lighting + ratingAdj − riskPoints, 0, 100)` | Higher is safer |
 | Score bands | green 70–100, amber 40–69, red < 40 | A green score with **Low** data confidence is shown grey as "Not enough data": nothing is known against the route, which is not the same as safe. Risky and Caution are always shown |
@@ -234,8 +235,8 @@ A **weighted spatial risk model, not machine learning**. Every number can be exp
 3. Merge duplicate **approved** reports of the same street problem. For each problem: `d = pointToLineDistance` (km). Include it if `d ≤ 0.05`.
 4. `reportRisk = severity × freshness × timeMult × confirmationBoost` (0 for lighting in daylight). Save `{id, category, ageDays, confirmCount, risk}` for the explanation.
 5. `riskPoints = 100 × (1 − e^(−k × totalRisk / 100))`.
-6. Sample a point every 100 m (routes under 300 m: only start and end). For each sample check: police station within 500 m; a counted place within 100 m (night: open/24 h only); main road within 30 m; lit road within 30 m. Each bonus = `10 × share of samples` (lighting = 10 in daylight).
-7. Ratings: for each route rating, overlap = share of samples within 25 m of its line; weight = overlap × freshness; `avg = (Σ w·stars + 3) / (Σ w + 1)`; `ratingAdj = 10 × (avg − 3) / 2`.
+6. Sample a point every 100 m (routes under 300 m: only start and end). For each sample check: police station within 500 m; a counted place within 100 m (night: open/24 h only); main road within 30 m; lit road within 30 m. Each bonus = `10 × share of samples` (lighting and main road = 10 in daylight).
+7. Ratings: for each route rating, overlap = share of samples within 25 m of its line; weight = overlap × freshness; `avg = (Σ w·stars + 3) / (Σ w + 1)`; `ratingAdj = 15 × (avg − 3) / 2`.
 8. `score = clamp(60 + bonuses + ratingAdj − riskPoints, 0, 100)`.
 9. Return `{ score, lengthKm, durationMin, riskPoints, bonus{police, activity, mainRoad, lighting}, coverage{…}, ratingAdj, confidence{level, coverage, items, sampleItems}, factors[] }`.
 
@@ -254,9 +255,9 @@ function scoreRoute(route, ctx, when):            // ctx = reports, OSM data, ra
     samples    = points every 100 m along the route
     police     = 10 * share(samples within 500 m of a police station)
     activity   = 10 * share(samples within 100 m of a place counted at `when`)
-    mainRoad   = 10 * share(samples within 30 m of a main road)
+    mainRoad   = not isDark(when) ? 10 : 10 * share(samples within 30 m of a main road)
     lighting   = not isDark(when) ? 10 : 10 * share(samples within 30 m of a lit road)
-    ratingAdj  = 10 * (shrunkWeightedAvgStars - 3) / 2   // 0 if no overlapping ratings
+    ratingAdj  = 15 * (shrunkWeightedAvgStars - 3) / 2   // 0 if no overlapping ratings
     score      = clamp(60 + police + activity + mainRoad + lighting + ratingAdj - riskPoints, 0, 100)
 ```
 
@@ -287,6 +288,8 @@ The point value of a report = its share of riskPoints (`riskPoints × risk / tot
 
 ### 7.6 Fastest ↔ safest slider
 `blended = (1 − s) × timeScore + s × safetyScore`, where `s ∈ [0, 1]` and `timeScore = 100 × fastestDuration / routeDuration`. Recommend the route with the highest blended value, and show its extra km and minutes compared with the fastest route.
+
+**Verdict:** one sentence above the routes compares the recommendation with the fastest route: it is fine, nobody has checked it, another route avoids N reported problems for M more minutes, or another route looks better because of its streets (`compareWithFastest` in `scoring.js`).
 
 **Risky route warning:** if the selected route is red (< 40), a warning appears above "Start Ride Mode". If another route scores at least 5 points more, it shows that route's score and extra time with a "Switch" button. Routes adding up to 5 minutes (or 20% of the trip) are offered first. If none is clearly safer, it suggests going with someone or at another time. It never blocks the user or changes the recommendation (`riskWarning` in `scoring.js`).
 
@@ -621,11 +624,11 @@ Each phase ends with: **run → test by hand → explain → commit and push**.
 - Ages of 0, 30 and 60 days give weights 1, 0.5 and 0.25.
 - Night gives higher risk than day for the same report.
 - The score is always between 0 and 100; a route with every bonus reaches 100.
-- A route with no reports and no environment data scores the base (60) at night, 70 by day (daylight).
+- A route with no reports and no environment data scores the base (60) at night, 80 by day (daylight).
 - The confirmation boost is capped at +50%.
 - Police within 500 m, main roads within 30 m, lit roads within 30 m are counted correctly; a main road 60 m away is not.
 - At night only open/24 h places count as activity; places closed at the departure time never count.
-- Good ratings on the same roads add points, bad ones subtract; non-overlapping ratings have no effect; overlap and age reduce the effect; the adjustment never exceeds ±10.
+- Good ratings on the same roads add points, bad ones subtract; non-overlapping ratings have no effect; overlap and age reduce the effect; the adjustment never exceeds ±15.
 - The `opening_hours` reader handles 24/7, day ranges, `off`, split hours and hours past midnight (`tests/openingHours.test.js`).
 
 ### 13.2 Route validation
@@ -683,7 +686,7 @@ Use 5 real Bengaluru source and destination pairs, each run for a day and a nigh
 | How do you stop fake reports? | Admin approval, confirmations from other users and freshness decay. |
 | What if nobody reports anything in an area? | The score then comes from the street itself: police nearby, open shops and places, main roads and lighting from OpenStreetMap. The app also shows "not enough community data". |
 | How do you know if a street is lit or busy at night? | OpenStreetMap `lit` tags and road types (main roads are assumed lit unless tagged otherwise), and `opening_hours` of shops and eateries: at night only places open at that hour or 24/7 count. These are proxies, stated as assumptions. |
-| Can one bad review ruin a route's score? | No. Ratings are weighted by how much of the route they overlap and by age, and the average is pulled towards neutral, so it takes several consistent ratings to reach the ±10 limit. |
+| Can one bad review ruin a route's score? | No. Ratings are weighted by how much of the route they overlap and by age, and the average is pulled towards neutral, so it takes several consistent ratings to reach the ±15 limit. |
 | Why a PWA and not an Android app? | It fits the time and zero budget. Capacitor is the next phase for background location. |
 | How accurate are the weights? | They're design assumptions tuned by testing; the ablation test shows how much each factor matters. |
 | How does ARGUS know a cab went the wrong way? | Every 20 s the phone sends its location. If it is more than 300 m from **all** suggested routes for two pings in a row, the app asks "Are you OK?"; no answer in 2 minutes alerts the contacts. Two pings and the 300 m margin avoid false alarms from GPS jumps. |

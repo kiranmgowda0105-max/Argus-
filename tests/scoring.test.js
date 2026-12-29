@@ -14,6 +14,9 @@ import {
   riskWarning,
   riskStretches,
   findSameProblem,
+  spotsToAvoid,
+  worthShowing,
+  compareWithFastest,
 } from '../src/lib/scoring.js';
 import { BASE_SCORE } from '../src/lib/config.js';
 
@@ -126,7 +129,7 @@ describe('score range and baseline', () => {
     const r = score(route, {
       police: [{ name: 'PS', ...at(0.4) }],
       activity: Array.from({ length: 9 }, (_, i) => ({ ...at(i / 10), oh: '24/7' })),
-      roads: [road(-0.1, 0.9, { main: true })],
+      roads: [road(-0.1, 0.9, { main: true, lit: 'yes' })],
       ratings: [rating([-0.1, 0.9], 5)],
       envLoaded: true,
     }, NIGHT);
@@ -138,10 +141,10 @@ describe('score range and baseline', () => {
     expect(r.score).toBe(BASE_SCORE);
     expect(r.noCommunityData).toBe(true);
   });
-  it('by day the lighting bonus is full (daylight)', () => {
+  it('by day the lighting and main-road bonuses are full (daylight)', () => {
     const r = score(straightRoute(3), {}, DAY);
     expect(r.coverage.lighting).toBe(1);
-    expect(r.score).toBe(BASE_SCORE + 10);
+    expect(r.score).toBe(BASE_SCORE + 20);
   });
 });
 
@@ -200,10 +203,10 @@ describe('main road and lighting', () => {
     const r = score(route, { roads: [road(0, 2, { main: true }, 0.06)] }, NIGHT);
     expect(r.coverage.mainRoad).toBe(0);
   });
-  it('treats main roads as lit at night unless tagged lit=no', () => {
+  it('counts an untagged main road as half lit at night, and not at all if tagged lit=no', () => {
     const lit = score(route, { roads: [road(0, 2, { main: true })] }, NIGHT);
     const dark = score(route, { roads: [road(0, 2, { main: true, lit: 'no' })] }, NIGHT);
-    expect(lit.coverage.lighting).toBe(1);
+    expect(lit.coverage.lighting).toBe(0.5);
     expect(dark.coverage.lighting).toBe(0);
   });
   it('counts a side road as lit only when tagged lit=yes', () => {
@@ -245,8 +248,8 @@ describe('route ratings', () => {
   it('a good rating on the same roads gives a bonus, a bad one a penalty', () => {
     const good = score(route, { ratings: [rating([0, 2], 5)] });
     const bad = score(route, { ratings: [rating([0, 2], 1)] });
-    expect(good.ratingAdj).toBeCloseTo(5, 6); // (5 + 3) / 2 = 4 stars → 10 × (4 − 3) / 2
-    expect(bad.ratingAdj).toBeCloseTo(-5, 6);
+    expect(good.ratingAdj).toBeCloseTo(7.5, 6); // (5 + 3) / 2 = 4 stars → 15 × (4 − 3) / 2
+    expect(bad.ratingAdj).toBeCloseTo(-7.5, 6);
   });
   it('a rating on roads the route does not use has no effect', () => {
     const r = score(route, { ratings: [rating([0, 2], 1, {}, 0)].map((x) => ({ ...x, geometry: road(0, 2, {}, 0.2).c })) });
@@ -260,11 +263,11 @@ describe('route ratings', () => {
     expect(half).toBeLessThan(full);
     expect(old).toBeLessThan(full);
   });
-  it('many good ratings approach the +10 cap', () => {
+  it('many good ratings approach the +15 cap', () => {
     const many = Array.from({ length: 40 }, () => rating([0, 2], 5));
     const r = score(route, { ratings: many });
-    expect(r.ratingAdj).toBeGreaterThan(9.5);
-    expect(r.ratingAdj).toBeLessThanOrEqual(10);
+    expect(r.ratingAdj).toBeGreaterThan(14);
+    expect(r.ratingAdj).toBeLessThanOrEqual(15);
   });
 });
 
@@ -472,5 +475,63 @@ describe('band shown to the user', () => {
   it('keeps warnings even with little data', () => {
     expect(shown(55, 'low')).toBe('amber');
     expect(shown(20, 'low')).toBe('red');
+  });
+});
+
+describe('small roads against main roads', () => {
+  const route = straightRoute(2);
+  const main = { roads: [road(0, 2, { main: true })] };
+  it('by day a small road scores the same as a main road', () => {
+    expect(score(route, {}, DAY).score).toBe(score(route, main, DAY).score);
+  });
+  it('after dark a main road scores higher when nothing else is known', () => {
+    expect(score(route, main, NIGHT).score).toBeGreaterThan(score(route, {}, NIGHT).score);
+  });
+  it('after dark a lit small road that people rate well beats a main road nobody rated', () => {
+    const small = score(route, { roads: [road(0, 2, { lit: 'yes' })], ratings: [rating([0, 2], 5), rating([0, 2], 5)] }, NIGHT);
+    expect(small.score).toBeGreaterThan(score(route, main, NIGHT).score);
+  });
+});
+
+describe('route around problems', () => {
+  const route = straightRoute(4);
+  const spots = (reports, when = DAY) => spotsToAvoid(prepareContext({ reports }), [route], { when, now: NOW });
+  it('takes problems on the route, worst first', () => {
+    const found = spots([report(at(1), { category: 'cctv' }), report(at(2)), report(at(3, 0.2))]);
+    expect(found).toEqual([[at(2).lng, at(2).lat], [at(1).lng, at(1).lat]]);
+  });
+  it('never blocks the start or the destination, and skips old or daytime-irrelevant problems', () => {
+    expect(spots([report(at(0.05)), report(at(3.95)), report(at(2), { created_at: daysAgo(120) }), report(at(2), { category: 'lighting' })])).toEqual([]);
+    expect(spots([report(at(2), { category: 'lighting' })], NIGHT)).toHaveLength(1);
+  });
+  it('is shown only when it is a real extra choice', () => {
+    const r = (scoreValue, durationMin) => ({ durationMin, safety: { score: scoreValue } });
+    expect(worthShowing(r(70, 33), [r(50, 30), r(60, 32)])).toBe(true);
+    expect(worthShowing(r(61, 33), [r(50, 30), r(60, 32)])).toBe(false); // hardly better than the second
+    expect(worthShowing(r(90, 50), [r(50, 30)])).toBe(false); // far too long
+  });
+});
+
+describe('recommendation compared with the fastest route', () => {
+  const r = (id, durationMin, reports, { level = 'medium', when = NIGHT, data = {} } = {}) => {
+    const safety = score(straightRoute(2), { reports, ...data }, when);
+    return { id, durationMin, safety: { ...safety, confidence: { level } } };
+  };
+  const bad = () => [report(at(0.5)), report(at(1.5))];
+  it('says the fastest route is fine when nothing is wrong with it', () => {
+    expect(compareWithFastest([r('A', 20, []), r('B', 25, [])], 'A').kind).toBe('fine');
+    expect(compareWithFastest([r('A', 20, [], { level: 'low' }), r('B', 25, [])], 'A').kind).toBe('unchecked');
+  });
+  it('says how many problems the other route avoids', () => {
+    expect(compareWithFastest([r('A', 20, bad()), r('B', 23, [])], 'B')).toMatchObject({ kind: 'avoids', fastestProblems: 2, otherProblems: 0, extraMin: 3 });
+  });
+  it('names the street feature that made the difference', () => {
+    const v = compareWithFastest([r('A', 20, []), r('B', 21, [], { data: { police: [{ name: 'PS', ...at(1) }] } })], 'B');
+    expect(v).toMatchObject({ kind: 'streets', reason: 'police' });
+  });
+  it('mentions a safer route the slider setting did not pick', () => {
+    const safer = r('B', 35, []);
+    expect(compareWithFastest([r('A', 20, bad()), safer], 'A')).toMatchObject({ kind: 'tradeoff', other: safer });
+    expect(compareWithFastest([r('A', 20, bad()), r('B', 35, bad())], 'A').kind).toBe('no-better');
   });
 });

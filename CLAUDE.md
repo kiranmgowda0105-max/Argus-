@@ -57,8 +57,10 @@ tests/          scoring.test.js, openingHours.test.js, tripMonitor.test.js, help
 | Risk scale k | 2 → `riskPoints = 100 × (1 − e^(−k × totalRisk / 100))`; route length plays no part |
 | Data confidence (shown, never changes the score) | share of route with a report ≤ 250 m or overlapping rating from the last 90 days: high ≥ 60% and ≥ 5 items and all street data loaded; medium ≥ 25% and ≥ 2 items; else low |
 | Base score | 60 |
-| Environment bonuses (OSM) | each `10 × share of 100 m samples`: police ≤ 500 m · activity ≤ 100 m (night: only open/24 h places, via `opening_hours`) · main road (trunk/primary/secondary) ≤ 30 m · lit road ≤ 30 m (daylight = full 10; main roads count as lit unless `lit=no`) |
-| Route ratings | overlap (≤ 25 m) × freshness weighted, shrunk to 3★ with prior 1; `adj = 10 × (avg − 3) / 2` (±10) |
+| Environment bonuses (OSM) | each `10 × share of 100 m samples`: police ≤ 500 m · activity ≤ 100 m (night: only open/24 h places, via `opening_hours`) · main road (trunk/primary/secondary) ≤ 30 m · lit road ≤ 30 m. **Daylight (06:00–18:30): full 10 for both on every road, so small roads = main roads.** Dark: `lit=yes` counts 1, untagged main road 0.5 (`ASSUMED_LIT`) |
+| Route around problems (`AVOID`) | if the routes pass problems with risk ≥ 1, `/api/routes` with `avoid` asks ORS for one more route (`avoid_polygons`, 120 m squares, not within 120 m of start/end); shown only if ≥ 3 points better and ≤ 1.5× the fastest time |
+| Verdict (`compareWithFastest`, RouteVerdict.jsx) | one plain sentence comparing the recommendation with the fastest route |
+| Route ratings | overlap (≤ 25 m) × freshness weighted, shrunk to 3★ with prior 1; `adj = 15 × (avg − 3) / 2` (±15) |
 | Score | `clamp(60 + police + activity + mainRoad + lighting + ratingAdj − riskPoints, 0, 100)` |
 | Bands | green 70–100, amber 40–69, red < 40. Shown with `displayBand`: green + Low data confidence → grey "Not enough data" |
 | Risky route warning (`RISK_WARNING`) | selected route red → warning + "Switch to route N" if another scores ≥ 5 more (first choice: ≤ 5 min or ≤ 20% extra time); never changes the recommendation |

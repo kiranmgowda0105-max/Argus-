@@ -8,7 +8,7 @@ import HeatLayer from './HeatLayer.jsx';
 import { SampleBadge } from './Badges.jsx';
 
 // Route colours. Green / amber / red are kept for safety score bands (Phase 2).
-export const ROUTE_COLORS = ['#0e7c86', '#3d5fc4', '#8a4bb5'];
+export const ROUTE_COLORS = ['#0e7c86', '#3d5fc4', '#8a4bb5', '#7a4a1e'];
 
 // Zooms the map to show the routes (or the chosen places) whenever they change.
 function FitBounds({ routes, from, to }) {

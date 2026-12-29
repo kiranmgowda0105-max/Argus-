@@ -36,9 +36,9 @@ function envLine(f, night) {
     case 'activity':
       return `${pct(f.coverage)} passes ${night ? 'places open at this hour (or 24 h)' : 'shops, eateries or stations'}`;
     case 'mainRoad':
-      return `${pct(f.coverage)} is on main roads`;
+      return f.daylight ? 'Daylight: small roads count the same as main roads' : `${pct(f.coverage)} is on main roads`;
     case 'lighting':
-      return f.daylight ? 'Daylight: the whole route counts as lit' : `${pct(f.coverage)} is on lit roads`;
+      return f.daylight ? 'Daylight: the whole route counts as lit' : `Street lighting: ${pct(f.coverage)} (main roads with no lighting data count half)`;
     default:
       return '';
   }
@@ -106,6 +106,7 @@ export default function WhyPanel({ route, index }) {
             <Row points={env.find((f) => f.type === 'lighting')?.daylight ? 10 : 0}>
               {env.find((f) => f.type === 'lighting')?.daylight ? 'Daylight: the whole route counts as lit' : 'Lighting: street data not loaded'}
             </Row>
+            {env.find((f) => f.type === 'mainRoad')?.daylight && <Row points={10}>Daylight: small roads count the same as main roads</Row>}
             <Row points={null}>
               <span className="text-ink/60">Police, open places and main-road bonuses appear once OpenStreetMap data loads.</span>
             </Row>

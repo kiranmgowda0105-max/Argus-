@@ -3,14 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import MapView, { ROUTE_COLORS } from '../components/MapView.jsx';
 import RouteCard from '../components/RouteCard.jsx';
 import WhyPanel from '../components/WhyPanel.jsx';
+import RouteVerdict from '../components/RouteVerdict.jsx';
 import RiskWarning from '../components/RiskWarning.jsx';
 import SafetySlider from '../components/SafetySlider.jsx';
 import DepartureTime from '../components/DepartureTime.jsx';
 import PlacePicker from '../components/PlacePicker.jsx';
 import { reverseGeocode } from '../lib/nominatim.js';
 import { locateMe, ROUGH_ACCURACY_M } from '../lib/locate.js';
-import { fetchRoutes } from '../lib/ors.js';
-import { scoreRoute, recommend, prepareContext } from '../lib/scoring.js';
+import { fetchRoutes, fetchRouteAround } from '../lib/ors.js';
+import { scoreRoute, recommend, prepareContext, spotsToAvoid, worthShowing } from '../lib/scoring.js';
 import { DEFAULT_SAFETY_WEIGHT, SCORE_DISCLAIMER, STRETCH } from '../lib/config.js';
 import { useScoringData } from '../hooks/useScoringData.js';
 import { fetchApprovedReports, heatPoints, inBengaluru } from '../lib/reports.js';
@@ -119,6 +120,8 @@ export default function Home() {
   const [status, setStatus] = useState('idle'); // idle | routing
   const [error, setError] = useState('');
   const [routes, setRoutes] = useState([]);
+  const [search, setSearch] = useState(null); // { start, end, profile } of these routes
+  const [around, setAround] = useState(null); // extra route that keeps clear of reported problems
   const [note, setNote] = useState('');
   const [selectedId, setSelectedId] = useState(null);
   const [showHeat, setShowHeat] = useState(true);
@@ -139,7 +142,8 @@ export default function Home() {
   }, []);
 
   // Reports, route ratings and OpenStreetMap data for the area around the routes.
-  const { reports, ratings, env, envStatus, error: dataError } = useScoringData(routes);
+  const allRoutes = useMemo(() => (around ? [...routes, around] : routes), [routes, around]);
+  const { reports, ratings, env, envStatus, error: dataError } = useScoringData(allRoutes);
   const ctx = useMemo(
     () =>
       prepareContext({
@@ -158,8 +162,28 @@ export default function Home() {
   const scored = useMemo(() => {
     const now = new Date();
     const when = departAt ? new Date(departAt) : now;
-    return routes.map((r) => ({ ...r, safety: scoreRoute(r, ctx, { when, now }) }));
-  }, [routes, departAt, ctx]);
+    const list = allRoutes.map((r) => ({ ...r, safety: scoreRoute(r, ctx, { when, now }) }));
+    return list.filter((r) => !r.around || worthShowing(r, list.filter((o) => !o.around)));
+  }, [allRoutes, departAt, ctx]);
+
+  // Do the suggested routes pass reported problems? Then ask once for a route around them.
+  // The spots depend on the time (a dark street only counts at night), so they are compared as text.
+  const spots = useMemo(() => JSON.stringify(spotsToAvoid(ctx, routes, { when: departAt ? new Date(departAt) : new Date() })), [ctx, routes, departAt]);
+  useEffect(() => {
+    setAround(null);
+    const avoid = JSON.parse(spots);
+    if (!search || !avoid.length) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      fetchRouteAround(search.start, search.end, search.profile, avoid)
+        .then((r) => !cancelled && setAround(r))
+        .catch(() => {}); // an extra: the normal routes stay
+    }, 600);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [spots, search]);
 
   const rec = useMemo(() => recommend(scored, safetyWeight), [scored, safetyWeight]);
 
@@ -173,10 +197,12 @@ export default function Home() {
     setStatus('routing');
     setError('');
     setRoutes([]);
+    setSearch(null);
     try {
       const data = await fetchRoutes(start, end, prof);
       if (run !== routeRun.current) return;
       setRoutes(data.routes);
+      setSearch({ start, end, profile: prof });
       setNote(data.note || '');
     } catch (err) {
       if (run === routeRun.current) setError(err.message);
@@ -348,6 +374,7 @@ export default function Home() {
               {note && <Notice tone="info">{note}</Notice>}
               {dataError && <Notice tone="error">{dataError}</Notice>}
               <EnvStatus status={envStatus} />
+              {scored.length > 1 && envStatus.state !== 'loading' && <RouteVerdict routes={scored} recommendedId={rec.recommendedId} />}
 
               <ul className="-mx-4 divide-y divide-line border-y border-line bg-white sm:mx-0 sm:overflow-hidden sm:rounded-md sm:border-x">
                 {scored.map((r, i) => (

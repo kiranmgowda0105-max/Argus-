@@ -25,7 +25,8 @@ import {
   DUPLICATE_MAX_DAYS,
   MAX_RISK_POINTS,
   ENV,
-  MAIN_ROADS_COUNT_AS_LIT,
+  ASSUMED_LIT,
+  AVOID,
   SAMPLE_STEP_KM,
   SHORT_ROUTE_KM,
   RATING,
@@ -178,7 +179,6 @@ export function prepareContext({ reports = [], police = [], activity = [], roads
   const project = makeProjector();
   const approved = reports.filter((r) => (!r.status || r.status === 'approved') && !r.fixed_at); // only approved, unfixed reports count
   const problems = mergeReports(approved, project);
-  const litRoads = roads.filter((r) => r.lit === 'yes' || (MAIN_ROADS_COUNT_AS_LIT && r.main && r.lit !== 'no'));
   return {
     project,
     envLoaded,
@@ -187,7 +187,8 @@ export function prepareContext({ reports = [], police = [], activity = [], roads
     problemGrid: pointGrid(problems, project, 0.25),
     policeGrid: pointGrid(police, project, 0.5),
     mainRoadGrid: lineGrid(roads.filter((r) => r.main), project, 0.1),
-    litGrid: lineGrid(litRoads, project, 0.1),
+    litGrid: lineGrid(roads.filter((r) => r.lit === 'yes'), project, 0.1),
+    maybeLitGrid: lineGrid(roads.filter((r) => r.main && r.lit !== 'yes' && r.lit !== 'no'), project, 0.1),
     activity,
     activityGrids: new Map(), // memoised per departure minute (opening hours depend on it)
     ratings,
@@ -251,6 +252,7 @@ export function scoreRoute(route, ctx, { when = new Date(), now = new Date() } =
     if (activityGrid.any(x, y, ENV.activity.radiusKm)) nActive++;
     if (ctx.mainRoadGrid.any(x, y, ENV.mainRoad.radiusKm)) nMain++;
     if (ctx.litGrid.any(x, y, ENV.lighting.radiusKm)) nLit++;
+    else if (ctx.maybeLitGrid.any(x, y, ENV.lighting.radiusKm)) nLit += ASSUMED_LIT;
     const seen = new Set();
     let covered = false;
     ctx.problemGrid.near(x, y, CONFIDENCE.radiusKm, (r) => {
@@ -271,20 +273,21 @@ export function scoreRoute(route, ctx, { when = new Date(), now = new Date() } =
     if (covered) nKnown++;
   }
   const n = samples.length;
+  const dark = isDark(when);
   const coverage = {
     police: nPolice / n,
     activity: nActive / n,
     mainRoad: nMain / n,
-    lighting: isDark(when) ? nLit / n : 1, // daylight: the whole route counts as lit
+    lighting: dark ? nLit / n : 1, // daylight: the whole route counts as lit
   };
   const bonus = {
     police: ENV.police.max * coverage.police,
     activity: ENV.activity.max * coverage.activity,
-    mainRoad: ENV.mainRoad.max * coverage.mainRoad,
+    mainRoad: ENV.mainRoad.max * (dark ? coverage.mainRoad : 1), // by day small roads count the same
     lighting: ENV.lighting.max * coverage.lighting,
   };
 
-  // 3. Post-trip ratings on overlapping roads → adjustment between −10 and +10.
+  // 3. Post-trip ratings on overlapping roads → adjustment (see RATING).
   let wSum = 0, wrSum = 0;
   const usedRatings = [];
   for (const r of ctx.ratings) {
@@ -308,7 +311,7 @@ export function scoreRoute(route, ctx, { when = new Date(), now = new Date() } =
     .map((h) => ({ type: 'report', ...h, points: h.risk ? -h.risk * perRisk : 0, timeBand: band.id }))
     .sort((a, b) => a.points - b.points);
   for (const k of ['police', 'activity', 'mainRoad', 'lighting']) {
-    factors.push({ type: k, coverage: coverage[k], points: bonus[k], daylight: k === 'lighting' && !isDark(when) });
+    factors.push({ type: k, coverage: coverage[k], points: bonus[k], daylight: (k === 'lighting' || k === 'mainRoad') && !dark });
   }
   if (usedRatings.length) {
     const avg = wSum ? wrSum / wSum : 0;
@@ -378,4 +381,61 @@ export function riskWarning(scored, selectedId) {
   const quick = better.filter((r) => extra(r) <= limit);
   const safer = (quick.length ? quick : better).reduce((a, b) => (!a || b.safety.score > a.safety.score ? b : a), null);
   return { safer, extraMin: safer ? extra(safer) : 0 };
+}
+
+// --- Route around reported problems -----------------------------------------
+// Positions of the problems on these routes that a detour should keep clear of, worst first.
+export function spotsToAvoid(ctx, routes, { when, now = new Date() }) {
+  if (!routes.length) return [];
+  const xy = (p) => ctx.project(p[0], p[1]);
+  const far = (a, b, km) => Math.hypot(a[0] - b[0], a[1] - b[1]) > km;
+  const ends = [routes[0].coordinates[0], routes[0].coordinates.at(-1)].map(xy);
+  const lines = routes.map((r) => lineString(r.coordinates));
+  return ctx.problems
+    .map((p) => ({ spots: p.spots, risk: reportRisk(p, when, now) }))
+    .filter((p) => p.risk >= AVOID.minRisk && p.spots.some((s) => lines.some((l) => pointToLineDistance(point(s), l) <= REPORT_RADIUS_KM)))
+    .sort((a, b) => b.risk - a.risk)
+    .flatMap((p) => p.spots)
+    .filter((s) => ends.every((e) => far(xy(s), e, AVOID.endsKm)))
+    .slice(0, AVOID.maxSpots);
+}
+
+// Is the detour a real extra choice? Every other route must be clearly worse or slower.
+export function worthShowing(detour, others) {
+  const fastest = Math.min(...others.map((r) => r.durationMin));
+  return (
+    detour.durationMin <= AVOID.maxTime * fastest &&
+    others.every((r) => detour.safety.score >= r.safety.score + AVOID.minGain || detour.durationMin < r.durationMin - 1) &&
+    others.some((r) => detour.safety.score >= r.safety.score + AVOID.minGain)
+  );
+}
+
+// The recommendation in plain terms, compared with the fastest route.
+// kind: fine | unchecked (fastest has no problems) · avoids | streets (another route is recommended, and why)
+//       tradeoff (fastest recommended, but a clearly safer one exists) · no-better
+export function compareWithFastest(scored, recommendedId) {
+  const { fastestId, safestId } = recommend(scored, 1);
+  const byId = (id) => scored.find((r) => r.id === id);
+  const [fastest, rec, safest] = [byId(fastestId), byId(recommendedId), byId(safestId)];
+  if (!fastest || !rec) return null;
+  const count = (r) => r.safety.factors.filter((f) => f.type === 'report' && f.points <= -0.5).length;
+  const versus = (other) => ({
+    other,
+    otherProblems: count(other),
+    fastestProblems: count(fastest),
+    extraMin: Math.round(other.durationMin) - Math.round(fastest.durationMin),
+    gain: Math.round(other.safety.score) - Math.round(fastest.safety.score),
+  });
+  if (rec !== fastest) {
+    const v = versus(rec);
+    if (v.otherProblems < v.fastestProblems) return { kind: 'avoids', ...v };
+    const diff = {};
+    for (const k of ['police', 'activity', 'mainRoad', 'lighting']) diff[k] = rec.safety.bonus[k] - fastest.safety.bonus[k];
+    diff.ratings = rec.safety.ratingAdj - fastest.safety.ratingAdj;
+    const reason = Object.keys(diff).reduce((a, b) => (diff[b] > diff[a] ? b : a));
+    return { kind: 'streets', reason, unchecked: rec.safety.confidence.level === 'low', ...v };
+  }
+  if (!count(fastest)) return { kind: fastest.safety.confidence.level === 'low' ? 'unchecked' : 'fine', ...versus(fastest) };
+  const v = versus(safest);
+  return { kind: v.gain >= RISK_WARNING.minGain ? 'tradeoff' : 'no-better', ...v };
 }

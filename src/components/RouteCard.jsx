@@ -9,7 +9,7 @@ export default function RouteCard({ route, index, color, fastest, safest, recomm
   const band = displayBand(route.safety);
   const { level, items, sampleItems } = route.safety.confidence;
   const data = `${CONFIDENCE_LABELS[level]}${sampleItems > items / 2 ? ' (mostly sample data)' : ''}`;
-  const tags = [recommended && 'Recommended', fastest && 'Fastest', safest && (band.id === 'unknown' ? 'Highest score' : 'Safest'), route.detour && 'Via detour'].filter(Boolean);
+  const tags = [recommended && 'Recommended', fastest && 'Fastest', safest && (band.id === 'unknown' ? 'Highest score' : 'Safest'), route.detour && 'Via detour', route.around && 'Goes around problems'].filter(Boolean);
   return (
     <li>
       <button
