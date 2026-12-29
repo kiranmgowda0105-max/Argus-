@@ -21,6 +21,7 @@ import {
   RISK_SCALE_K,
   RISK_WARNING,
   STRETCH,
+  UNKNOWN_BAND,
   DUPLICATE_MAX_DAYS,
   MAX_RISK_POINTS,
   ENV,
@@ -148,6 +149,12 @@ export function riskStretches(coordinates, problems, project = makeProjector()) 
 
 export function bandFor(score) {
   return BANDS.find((b) => score >= b.min) ?? BANDS[BANDS.length - 1];
+}
+
+// The band to SHOW: never a green "Safer" on a route we know little about.
+export function displayBand({ score, confidence }) {
+  const band = bandFor(score);
+  return band.id === 'green' && confidence?.level === 'low' ? UNKNOWN_BAND : band;
 }
 
 // Does an OSM place count as "activity" at this time?

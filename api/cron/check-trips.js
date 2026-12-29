@@ -1,11 +1,12 @@
 // GET /api/cron/check-trips — called by cron-job.org every 2 minutes with the CRON_SECRET header.
 //   1. Missed ETA: active trips past their ETA, not alerted yet → alert contacts ONCE (status → alerted)
 //   2. Unanswered "Are you OK?" checks older than 2 min (phone may be locked or offline) → alert ONCE
-//   3. Privacy: delete trips (and number-plate photos) older than 7 days
+//   3. Alerts that Telegram did not accept → send again until delivered (up to 1 hour)
+//   4. Privacy: delete trips (and number-plate photos) older than 7 days
 // Header: "x-cron-secret: <CRON_SECRET>"  or  "Authorization: Bearer <CRON_SECRET>"
 import crypto from 'node:crypto';
 import { supabaseAdmin } from '../_lib/supabaseAdmin.js';
-import { PHOTO_BUCKET, baseUrl, trackUrl, firstName, notifyContacts, etaMissedMessage, checkAlertMessage } from '../_lib/alerts.js';
+import { PHOTO_BUCKET, baseUrl, trackUrl, firstName, notifyContacts, retryAlerts, etaMissedMessage, checkAlertMessage } from '../_lib/alerts.js';
 import { TRIP } from '../../src/lib/config.js';
 
 function authorised(req) {
@@ -35,11 +36,14 @@ export default async function handler(req, res) {
     if (!t) continue;
     try {
       await notifyContacts(db, t.user_id, {
+        kind: 'eta',
+        tripId: t.id,
         html: etaMissedMessage(t, await firstName(db, t.user_id), trackUrl(base, t)),
         location: Number.isFinite(t.last_lat) ? { lat: t.last_lat, lng: t.last_lng } : null,
       });
       out.etaAlerts++;
     } catch (err) {
+      await db.from('trips').update({ status: 'active', alert_sent: false }).eq('id', id).eq('status', 'alerted'); // nothing went out: next run tries again
       out.errors.push(err.message);
     }
   }
@@ -54,16 +58,24 @@ export default async function handler(req, res) {
     if (!t) continue;
     try {
       await notifyContacts(db, t.user_id, {
+        kind: 'check',
+        tripId: t.id,
         html: checkAlertMessage(t, await firstName(db, t.user_id), trackUrl(base, t)),
         location: Number.isFinite(t.last_lat) ? { lat: t.last_lat, lng: t.last_lng } : null,
       });
       out.checkAlerts++;
     } catch (err) {
+      await db.from('trips').update({ check_alert_sent: false }).eq('id', id);
       out.errors.push(err.message);
     }
   }
 
-  // 3. Delete trips older than 7 days (route ratings keep their trimmed geometry; trip_id becomes null)
+  // 3. Alerts still waiting to be delivered
+  const retry = await retryAlerts(db);
+  Object.assign(out, { retried: retry.retried, waiting: retry.waiting });
+  out.errors.push(...retry.errors);
+
+  // 4. Delete trips older than 7 days (route ratings keep their trimmed geometry; trip_id becomes null)
   const old = new Date(now.getTime() - TRIP.keepDays * 86400000).toISOString();
   const { data: expired } = await db.from('trips').select('id, plate_photo_path').lt('started_at', old).limit(500);
   if (expired?.length) {

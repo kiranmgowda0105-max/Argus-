@@ -31,7 +31,7 @@ api/            routes.js, osm.js, trip/[action].js (start|ping|ok|extend|reache
 docs/           ARGUS_HANDBOOK.md, validation.md
 public/         manifest icons
 scripts/        seedReports.js, sampleData.js, fetchOsm.js, checkRls.js, checkRide.js, telegramWebhook.js, telegramPoll.js, cronLocal.js
-supabase/migrations/001_init.sql, 002_ride_mode.sql, 003_places.sql, 004_report_fixes.sql
+supabase/migrations/001_init.sql, 002_ride_mode.sql, 003_places.sql, 004_report_fixes.sql, 005_alert_queue.sql
 src/components/ MapView, RouteCard, WhyPanel, SafetySlider, ReportForm, RideMap, EmergencyBar, AreYouOk, DriverScreen, RatingForm, Navbar…
 src/pages/      Login, Register, Home, Report, ReportDetail, Ride, RideStart, Trip, Track, Contacts,
                 Places, Rights, Support, Admin, AdminStats, Profile
@@ -60,13 +60,15 @@ tests/          scoring.test.js, openingHours.test.js, tripMonitor.test.js, help
 | Environment bonuses (OSM) | each `10 × share of 100 m samples`: police ≤ 500 m · activity ≤ 100 m (night: only open/24 h places, via `opening_hours`) · main road (trunk/primary/secondary) ≤ 30 m · lit road ≤ 30 m (daylight = full 10; main roads count as lit unless `lit=no`) |
 | Route ratings | overlap (≤ 25 m) × freshness weighted, shrunk to 3★ with prior 1; `adj = 10 × (avg − 3) / 2` (±10) |
 | Score | `clamp(60 + police + activity + mainRoad + lighting + ratingAdj − riskPoints, 0, 100)` |
-| Bands | green 70–100, amber 40–69, red < 40 |
+| Bands | green 70–100, amber 40–69, red < 40. Shown with `displayBand`: green + Low data confidence → grey "Not enough data" |
 | Risky route warning (`RISK_WARNING`) | selected route red → warning + "Switch to route N" if another scores ≥ 5 more (first choice: ≤ 5 min or ≤ 20% extra time); never changes the recommendation |
 | Slider | `blended = (1−s)·timeScore + s·safetyScore`, `timeScore = 100 × fastestDuration / routeDuration` |
 
 Only **approved** reports count. Edge cases: one ORS route → retry with detour via-point, else "no alternative route found"; no reports → "Not enough community data here"; route < 300 m → check start/end only; OSM not loaded → score without env bonuses (daylight still applies) + notice.
 
 Ride Mode (`TRIP` in config.js, logic in `src/lib/tripMonitor.js`, evaluated server-side on each ping): ping every 20 s (10 s after SOS) · deviation = > 300 m from ALL suggested routes for 2 pings (fixes > 150 m accuracy ignored; 5 min snooze after "I'm OK") · long stop = within 75 m for > 5 min and > 300 m from destination · "Are you OK?" unanswered 2 min → alert once (ping or cron) · missed ETA → cron alerts once (conditional update) · trips written only by the api (service role); one ongoing ride per user · rating geometry trimmed 300 m each end · Google Maps link = destination + 3 waypoints farthest from other routes · tracking page hides location after the ride ends.
+
+Alerts must arrive: `notifyContacts` with a `kind` saves each message per contact in `alert_queue` (005, service role only) before sending and deletes it when delivered; cron `retryAlerts` resends leftovers for 60 min (`TRIP.alertRetryMin`), skipping ones no longer true (`stillNeeded`).
 
 OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (types police/hospital/clinic/ngo/activity/road), weekly refresh. Overpass is unreliable: 3 servers, client backoff 5 s/15 s/45 s/2 min, `npm run osm:prefetch` to warm.
 

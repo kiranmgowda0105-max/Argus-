@@ -23,6 +23,7 @@ export default function RiskWarning({ routes, selectedId, onSelect }) {
         {safer ? (
           <>
             {name(safer)} scores {Math.round(safer.safety.score)} and {time}.
+            {safer.safety.confidence.level === 'low' && ' Few people have checked it, so we know less about it.'}
             {bandFor(safer.safety.score).id === 'red' && ' It is still risky, but less so.'}
           </>
         ) : (

@@ -261,7 +261,7 @@ export default function Home() {
       profile,
       selectedId,
       recommendedId: rec.recommendedId,
-      routes: scored.map((r) => ({ id: r.id, coordinates: r.coordinates, distanceKm: r.distanceKm, durationMin: r.durationMin, score: r.safety.score })),
+      routes: scored.map((r) => ({ id: r.id, coordinates: r.coordinates, distanceKm: r.distanceKm, durationMin: r.durationMin, score: r.safety.score, confidence: r.safety.confidence })),
     };
     saveDraft(draft);
     navigate('/ride/new', { state: { draft } });

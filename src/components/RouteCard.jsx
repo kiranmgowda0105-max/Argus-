@@ -1,15 +1,15 @@
 import { formatKm, formatMin } from '../lib/geo.js';
-import { bandFor } from '../lib/scoring.js';
+import { displayBand } from '../lib/scoring.js';
 import { CONFIDENCE_LABELS } from '../lib/config.js';
 
 // One route option, styled like a metro line strip: the route's map colour as a stripe, the travel time
 // and the 0–100 score in signage numerals. The selected route turns ink.
 export default function RouteCard({ route, index, color, fastest, safest, recommended, selected, onSelect }) {
   const score = Math.round(route.safety.score);
-  const band = bandFor(route.safety.score);
+  const band = displayBand(route.safety);
   const { level, items, sampleItems } = route.safety.confidence;
   const data = `${CONFIDENCE_LABELS[level]}${sampleItems > items / 2 ? ' (mostly sample data)' : ''}`;
-  const tags = [recommended && 'Recommended', fastest && 'Fastest', safest && 'Safest', route.detour && 'Via detour'].filter(Boolean);
+  const tags = [recommended && 'Recommended', fastest && 'Fastest', safest && (band.id === 'unknown' ? 'Highest score' : 'Safest'), route.detour && 'Via detour'].filter(Boolean);
   return (
     <li>
       <button
@@ -41,7 +41,7 @@ export default function RouteCard({ route, index, color, fastest, safest, recomm
           <span className="signage text-[2.6rem]" style={{ color: selected ? band.onDark : band.hex }}>
             {score}
           </span>
-          <span className="mt-1 text-xs font-bold" style={{ color: selected ? band.onDark : band.hex }}>
+          <span className="mt-1 whitespace-nowrap text-xs font-bold" style={{ color: selected ? band.onDark : band.hex }}>
             {band.label}
           </span>
         </span>

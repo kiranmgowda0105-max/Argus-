@@ -7,10 +7,12 @@
 // "Are you OK?", timeout, missed-ETA cron alert exactly once, SOS, reached, rating, 7-day cleanup),
 // then deletes the user and everything they created. Waiting times (2 min, ETA, 7 days) are
 // skipped by moving timestamps back in the database with the service role.
-// The temporary contact is not linked to Telegram, so no real messages are sent.
+// No real messages are sent: the temporary contacts are not linked to Telegram, and the retry checks
+// replace Telegram with a fake one inside this script.
 
 import { createClient } from '@supabase/supabase-js';
 import { trimLineEnds } from '../src/lib/tripMonitor.js';
+import { notifyContacts, retryAlerts } from '../api/_lib/alerts.js';
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 const URL = process.env.SUPABASE_URL;
@@ -138,6 +140,63 @@ async function main() {
   check('SOS works (0 linked contacts → reports 0 of 0)', sos.status === 200 && sos.body.total === 0, sos.body);
   const sos2 = await api('/api/sos', { tripId, ...pt(1.6) });
   check('A double-tap on SOS within 15 s is not sent twice', sos2.body.duplicate === true, sos2.body);
+
+  // Alerts are retried until delivered. Telegram is faked here, and only this user's alerts are touched.
+  const realFetch = globalThis.fetch;
+  let failFor = new Set(), texts = [];
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).startsWith('https://api.telegram.org/')) return realFetch(url, init);
+    const body = JSON.parse(init.body);
+    if (failFor.has(body.chat_id)) return new Response(JSON.stringify({ ok: false, error_code: 502, description: 'Bad Gateway' }), { status: 502 });
+    if (String(url).endsWith('/sendMessage')) texts.push(body);
+    return new Response(JSON.stringify({ ok: true, result: {} }));
+  };
+  try {
+    const { error: fakeErr } = await admin.from('contacts').insert([
+      { user_id: userId, name: 'Fake 1', telegram_chat_id: -101 },
+      { user_id: userId, name: 'Fake 2', telegram_chat_id: -102 },
+    ]);
+    if (fakeErr) throw new Error(fakeErr.message);
+    const waiting = async () => (await admin.from('alert_queue').select('id').eq('user_id', userId)).data?.length;
+    const due = () => admin.from('alert_queue').update({ next_try_at: ago(1) }).eq('user_id', userId);
+    const retry = () => retryAlerts(admin, { userId });
+    const alert = (kind) => notifyContacts(admin, userId, { kind, tripId, html: `test ${kind}`, location: { lat: LAT, lng: LNG0 } });
+
+    let r = await alert('sos');
+    check('Alert delivered to everyone → nothing left waiting', r.sent === 2 && (await waiting()) === 0, r);
+    failFor = new Set([-102]);
+    texts = [];
+    r = await alert('sos');
+    check('Telegram fails for one contact → that one waits, the other got it', r.sent === 1 && r.retrying === 1 && (await waiting()) === 1, r);
+    let again = await retry();
+    check('Not retried before its time', again.retried === 0 && again.waiting === 0, again);
+    await due();
+    again = await retry();
+    check('Still failing → stays waiting', again.waiting === 1 && (await waiting()) === 1, again);
+    failFor = new Set();
+    texts = [];
+    await due();
+    const both = await Promise.all([retry(), retry()]);
+    check('Telegram is back → delivered once, even with two cron runs at the same time',
+      texts.length === 1 && texts[0].chat_id === -102 && texts[0].text.includes('Delayed message') && (await waiting()) === 0, { both, n: texts.length });
+    failFor = new Set([-101, -102]);
+    await alert('eta'); // the ride is active again, so "has not arrived" is no longer true
+    failFor = new Set();
+    texts = [];
+    await due();
+    again = await retry();
+    check('An alert that is no longer true is dropped, not sent late', again.dropped === 2 && texts.length === 0 && (await waiting()) === 0, again);
+    failFor = new Set([-101]);
+    await alert('sos');
+    await admin.from('alert_queue').update({ created_at: ago(61 * 60), next_try_at: ago(1) }).eq('user_id', userId);
+    again = await retry();
+    check('Given up after 1 hour and reported as an error', again.dropped === 1 && again.errors.length === 1 && (await waiting()) === 0, again);
+    const { data: seen, error: seenErr } = await db.from('alert_queue').select('id').limit(1);
+    check('Users cannot read the alert queue', Boolean(seenErr) || seen.length === 0);
+  } finally {
+    globalThis.fetch = realFetch;
+    await admin.from('contacts').delete().eq('user_id', userId).lt('telegram_chat_id', 0);
+  }
 
   // Reached
   const done = await api('/api/trip/reached', { tripId });

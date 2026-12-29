@@ -32,6 +32,8 @@ export default async function handler(req, res) {
 
   const name = await firstName(db, user.id);
   const result = await notifyContacts(db, user.id, {
+    kind: 'sos',
+    tripId: trip?.id,
     html: sosMessage(name, { lat: hasLoc ? lat : NaN, lng, trip, url: trip ? trackUrl(baseUrl(req), trip) : null }),
     location: hasLoc ? { lat, lng } : null,
   });

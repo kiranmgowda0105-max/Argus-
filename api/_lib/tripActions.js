@@ -163,8 +163,13 @@ async function ping(req, res) {
     const { data } = await db.from('trips').update(patch).eq('id', trip.id).eq('check_alert_sent', false).select('*');
     updated = data?.[0];
     if (updated) {
-      const name = await firstName(db, user.id);
-      await notifyContacts(db, user.id, { html: checkAlertMessage(updated, name, trackUrl(baseUrl(req), updated)), location: { lat, lng } });
+      try {
+        const name = await firstName(db, user.id);
+        await notifyContacts(db, user.id, { kind: 'check', tripId: trip.id, html: checkAlertMessage(updated, name, trackUrl(baseUrl(req), updated)), location: { lat, lng } });
+      } catch (err) {
+        await db.from('trips').update({ check_alert_sent: false }).eq('id', trip.id); // nothing went out: the next ping or cron run tries again
+        throw err;
+      }
     } else {
       delete patch.check_alert_sent;
       updated = await update(db, trip.id, patch);
@@ -182,7 +187,7 @@ async function ok(req, res) {
   if (!trip.check_started_at) return res.status(200).json({ trip: summary(trip) });
   const updated = await update(db, trip.id, resolveCheck(trip, new Date()));
   if (trip.check_alert_sent) {
-    await notifyContacts(db, user.id, { html: okAfterAlertMessage(await firstName(db, user.id)) });
+    await notifyContacts(db, user.id, { kind: 'update', tripId: trip.id, html: okAfterAlertMessage(await firstName(db, user.id)) });
   }
   return res.status(200).json({ trip: summary(updated) });
 }
@@ -200,7 +205,7 @@ async function extend(req, res) {
     status: 'active',
     alert_sent: false,
   });
-  await notifyContacts(db, user.id, { html: etaChangedMessage(updated, await firstName(db, user.id), wasAlerted) });
+  await notifyContacts(db, user.id, { kind: 'update', tripId: trip.id, html: etaChangedMessage(updated, await firstName(db, user.id), wasAlerted) });
   return res.status(200).json({ trip: summary(updated) });
 }
 
@@ -216,6 +221,8 @@ async function finish(req, res, status) {
   });
   const name = await firstName(db, user.id);
   const notified = await notifyContacts(db, user.id, {
+    kind: 'update',
+    tripId: trip.id,
     html: status === 'reached' ? arrivedMessage(updated, name) : cancelledMessage(updated, name),
   });
   return res.status(200).json({ trip: summary(updated), notified });

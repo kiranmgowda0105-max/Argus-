@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { RIDE_TYPES, TRIP } from '../lib/config.js';
 import { formatKm, formatMin } from '../lib/geo.js';
-import { bandFor } from '../lib/scoring.js';
+import { displayBand } from '../lib/scoring.js';
 import { listContacts, isLinked } from '../lib/contacts.js';
 import { loadDraft, clearDraft, startTrip, uploadPlatePhoto, fetchOngoingTrip } from '../lib/trips.js';
 import { looksLikeVehicleNumber, normaliseVehicleNumber } from '../lib/tripMonitor.js';
@@ -135,7 +135,7 @@ export default function RideStart() {
             <legend className={legend}>Route</legend>
             <div className="grid gap-2">
               {draft.routes.map((r, i) => {
-                const band = bandFor(r.score);
+                const band = displayBand(r);
                 return (
                   <button
                     key={r.id}
@@ -151,7 +151,7 @@ export default function RideStart() {
                         {formatMin(r.durationMin)}, {formatKm(r.distanceKm)}
                       </span>
                     </span>
-                    <span className="signage text-[2rem]" style={{ color: r.id === route.id ? band.onDark : band.hex }} aria-label={`Safety score ${Math.round(r.score)}`}>
+                    <span className="signage text-[2rem]" style={{ color: r.id === route.id ? band.onDark : band.hex }} aria-label={`Safety score ${Math.round(r.score)}, ${band.label}`}>
                       {Math.round(r.score)}
                     </span>
                   </button>

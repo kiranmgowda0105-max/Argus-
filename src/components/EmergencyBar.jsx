@@ -76,7 +76,7 @@ export default function EmergencyBar({ tripId = null, position = null, trackUrl 
       else if (!r.sent) {
         setOfferSms(true);
         const why = r.total ? 'Telegram could not reach your contacts' : 'No trusted contact has linked Telegram';
-        setState({ kind: 'error', text: `${why}, so nobody was alerted. Send an SMS, or call 112 now if you are in danger.` });
+        setState({ kind: 'error', text: `${why}, so nobody was alerted${r.retrying ? ' yet. ARGUS keeps trying, but don\'t wait for it' : ''}. Send an SMS, or call 112 now if you are in danger.` });
       } else {
         setOfferSms(r.sent < r.total);
         setState({ kind: 'sent', text: `SOS sent to ${r.sent} of ${r.total} contact${r.total > 1 ? 's' : ''} with your location.${tripId ? ' Keep this screen open so they can follow you live.' : ''}` });

@@ -1,5 +1,5 @@
 import { CATEGORY_LABELS, CONFIDENCE_LABELS, SCORE_DISCLAIMER } from '../lib/config.js';
-import { bandFor } from '../lib/scoring.js';
+import { displayBand } from '../lib/scoring.js';
 import { SampleBadge } from './Badges.jsx';
 
 const signed = (n) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(1)}`;
@@ -57,7 +57,7 @@ function Row({ points, tone, children }) {
 
 export default function WhyPanel({ route, index }) {
   const s = route.safety;
-  const band = bandFor(s.score);
+  const band = displayBand(s);
   const night = s.timeBand.id === 'night';
   const reports = s.factors.filter((f) => f.type === 'report');
   const env = s.factors.filter((f) => ['police', 'activity', 'mainRoad', 'lighting'].includes(f.type));
@@ -83,6 +83,7 @@ export default function WhyPanel({ route, index }) {
 
       <p className="border-b border-line px-4 py-3 text-sm leading-snug">
         <b>Data confidence: {CONFIDENCE_LABELS[s.confidence.level]}.</b> {confidenceText(s.confidence, s.envLoaded)}
+        {band.id === 'unknown' && ' The score comes mostly from the type of streets, so we don\'t call this route safer.'}
       </p>
 
       <ul className="divide-y divide-line px-4 text-sm">

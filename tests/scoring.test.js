@@ -6,6 +6,7 @@ import {
   confirmationBoost,
   timeBand,
   bandFor,
+  displayBand,
   recommend,
   placeCountsAt,
   riskToPoints,
@@ -458,5 +459,18 @@ describe('risky stretches on the map', () => {
     const s = riskStretches(line, [{ risk: 2, spots: [[at(0.5).lng, at(0.5).lat]] }, { risk: 5, spots: [[at(1.5).lng, at(1.5).lat]] }]);
     expect(s.map((x) => x.level)).toEqual(['some', 'high']);
     expect(riskStretches(line, [{ risk: 0.2, spots: [[at(1).lng, at(1).lat]] }])).toEqual([]);
+  });
+});
+
+describe('band shown to the user', () => {
+  const shown = (score, level) => displayBand({ score, confidence: { level } }).id;
+  it('never calls a route "Safer" when data confidence is low', () => {
+    expect(shown(90, 'low')).toBe('unknown');
+    expect(shown(90, 'medium')).toBe('green');
+    expect(shown(90, 'high')).toBe('green');
+  });
+  it('keeps warnings even with little data', () => {
+    expect(shown(55, 'low')).toBe('amber');
+    expect(shown(20, 'low')).toBe('red');
   });
 });

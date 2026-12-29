@@ -137,6 +137,10 @@ export const BANDS = [
   { id: 'red', min: 0, label: 'Risky', hex: '#b42318', onDark: '#ff9585', bg: 'bg-risk', text: 'text-risk', soft: 'bg-risk-soft' },
 ];
 
+// Shown instead of the green band when data confidence is Low: a good score there only means that nothing
+// is known against the route, not that it is safe. Risky / Caution are kept, because they warn.
+export const UNKNOWN_BAND = { id: 'unknown', label: 'Not enough data', hex: '#4a5560', onDark: '#c9d1d8', bg: 'bg-mist', text: 'text-ink/70', soft: 'bg-mist' };
+
 // Fastest ↔ safest slider starting position (0 = fastest only, 1 = safest only).
 export const DEFAULT_SAFETY_WEIGHT = 0.5;
 
@@ -166,6 +170,7 @@ export const TRIP = {
   stopMin: 5, // stopped this long…
   stopRadiusKm: 0.075, // …within 75 m (GPS jitter)…
   nearDestKm: 0.3, // …and more than 300 m from the destination → "Are you OK?"
+  alertRetryMin: 60, // an alert Telegram did not accept is sent again for this long
   checkTimeoutSec: 120, // no answer to "Are you OK?" in 2 min → alert contacts
   maxAccuracyM: 150, // ignore GPS fixes worse than this for deviation/stop checks
   trimKm: 0.3, // post-ride rating: drop ~300 m at each end so home/destination aren't stored
