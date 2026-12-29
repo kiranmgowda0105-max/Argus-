@@ -286,6 +286,8 @@ The point value of a report = its share of riskPoints (`riskPoints × risk / tot
 ### 7.6 Fastest ↔ safest slider
 `blended = (1 − s) × timeScore + s × safetyScore`, where `s ∈ [0, 1]` and `timeScore = 100 × fastestDuration / routeDuration`. Recommend the route with the highest blended value, and show its extra km and minutes compared with the fastest route.
 
+**Risky route warning:** if the selected route is red (< 40), a warning appears above "Start Ride Mode". If another route scores at least 5 points more, it shows that route's score and extra time with a "Switch" button. Routes adding up to 5 minutes (or 20% of the trip) are offered first. If none is clearly safer, it suggests going with someone or at another time. It never blocks the user or changes the recommendation (`riskWarning` in `scoring.js`).
+
 ### 7.7 Edge cases
 - **ORS returns only one route:** add a small detour via-point and request again. If there's still only one, show it and say "no alternative route found".
 - **No reports nearby:** the score comes only from the base and the environment bonuses. Show "Not enough community data here".

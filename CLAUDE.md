@@ -58,6 +58,7 @@ tests/          scoring.test.js, openingHours.test.js, tripMonitor.test.js, help
 | Route ratings | overlap (≤ 25 m) × freshness weighted, shrunk to 3★ with prior 1; `adj = 10 × (avg − 3) / 2` (±10) |
 | Score | `clamp(60 + police + activity + mainRoad + lighting + ratingAdj − riskPoints, 0, 100)` |
 | Bands | green 70–100, amber 40–69, red < 40 |
+| Risky route warning (`RISK_WARNING`) | selected route red → warning + "Switch to route N" if another scores ≥ 5 more (first choice: ≤ 5 min or ≤ 20% extra time); never changes the recommendation |
 | Slider | `blended = (1−s)·timeScore + s·safetyScore`, `timeScore = 100 × fastestDuration / routeDuration` |
 
 Only **approved** reports count. Edge cases: one ORS route → retry with detour via-point, else "no alternative route found"; no reports → "Not enough community data here"; route < 300 m → check start/end only; OSM not loaded → score without env bonuses (daylight still applies) + notice.

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import MapView, { ROUTE_COLORS } from '../components/MapView.jsx';
 import RouteCard from '../components/RouteCard.jsx';
 import WhyPanel from '../components/WhyPanel.jsx';
+import RiskWarning from '../components/RiskWarning.jsx';
 import SafetySlider from '../components/SafetySlider.jsx';
 import DepartureTime from '../components/DepartureTime.jsx';
 import PlacePicker from '../components/PlacePicker.jsx';
@@ -346,6 +347,9 @@ export default function Home() {
                   />
                 ))}
               </ul>
+
+              {/* Not while street data loads: scores are still too low then, and the warning would flash. */}
+              {envStatus.state !== 'loading' && <RiskWarning routes={scored} selectedId={selectedId} onSelect={setSelectedId} />}
 
               {selected && from.selected && to.selected && (
                 <Button onClick={startRide} block size="lg" variant="safe" icon={ShieldCheck}>

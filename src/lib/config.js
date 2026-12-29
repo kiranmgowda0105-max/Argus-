@@ -123,6 +123,10 @@ export const BANDS = [
 // Fastest ↔ safest slider starting position (0 = fastest only, 1 = safest only).
 export const DEFAULT_SAFETY_WEIGHT = 0.5;
 
+// Warning on a red route. Another route is "safer" if it scores at least minGain more. One that adds only a
+// little time (up to maxExtraMin, or maxExtraShare of the trip on longer trips) is offered first.
+export const RISK_WARNING = { minGain: 5, maxExtraMin: 5, maxExtraShare: 0.2 };
+
 export const SCORE_DISCLAIMER = 'Score is an estimate based on community reports and may be incomplete.';
 
 // --- Ride Mode: trips, monitoring and alerts (Phase 5, handbook section 8) ---

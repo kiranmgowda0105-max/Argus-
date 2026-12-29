@@ -10,6 +10,7 @@ import {
   placeCountsAt,
   riskToPoints,
   isDark,
+  riskWarning,
 } from '../src/lib/scoring.js';
 import { BASE_SCORE } from '../src/lib/config.js';
 
@@ -382,5 +383,27 @@ describe('fastest ↔ safest slider', () => {
     expect(r.fastestId).toBe('A');
     expect(r.safestId).toBe('B');
     expect(r.recommendedId).toBe('B');
+  });
+});
+
+describe('risky route warning', () => {
+  const r = (id, score, durationMin) => ({ id, durationMin, safety: { score } });
+  it('warns only when the selected route is red', () => {
+    expect(riskWarning([r('A', 40, 10), r('B', 90, 11)], 'A')).toBe(null);
+    expect(riskWarning([r('A', 39.9, 10), r('B', 90, 11)], 'A')).not.toBe(null);
+    expect(riskWarning([r('A', 30, 10), r('B', 90, 11)], 'B')).toBe(null);
+    expect(riskWarning([], null)).toBe(null);
+  });
+  it('offers the safer route with its extra time', () => {
+    const w = riskWarning([r('A', 39, 73), r('B', 48, 82)], 'A');
+    expect(w.safer.id).toBe('B');
+    expect(w.extraMin).toBe(9);
+  });
+  it('prefers a safer route that adds little time over a very long one', () => {
+    expect(riskWarning([r('A', 20, 20), r('B', 60, 23), r('C', 80, 50)], 'A').safer.id).toBe('B');
+    expect(riskWarning([r('A', 20, 20), r('C', 80, 50)], 'A').safer.id).toBe('C');
+  });
+  it('still warns when no route is clearly safer', () => {
+    expect(riskWarning([r('A', 30, 10), r('B', 33, 11)], 'A')).toEqual({ safer: null, extraMin: 0 });
   });
 });

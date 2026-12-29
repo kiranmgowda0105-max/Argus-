@@ -19,6 +19,7 @@ import {
   MERGE_CATEGORIES,
   CONFIDENCE,
   RISK_SCALE_K,
+  RISK_WARNING,
   MAX_RISK_POINTS,
   ENV,
   MAIN_ROADS_COUNT_AS_LIT,
@@ -300,4 +301,17 @@ export function recommend(scored, s) {
     if (!best || blended[r.id] > blended[best.id] + 1e-9) best = r;
   }
   return { recommendedId: best.id, fastestId: fastest.id, safestId: safest.id, blended };
+}
+
+// Warning for the selected route: null unless it is in the red band.
+// safer = the route to offer instead (null if none is clearly safer), extraMin = its extra travel time.
+export function riskWarning(scored, selectedId) {
+  const selected = scored.find((r) => r.id === selectedId);
+  if (!selected || bandFor(selected.safety.score).id !== 'red') return null;
+  const extra = (r) => r.durationMin - selected.durationMin;
+  const limit = Math.max(RISK_WARNING.maxExtraMin, RISK_WARNING.maxExtraShare * selected.durationMin);
+  const better = scored.filter((r) => r.safety.score - selected.safety.score >= RISK_WARNING.minGain);
+  const quick = better.filter((r) => extra(r) <= limit);
+  const safer = (quick.length ? quick : better).reduce((a, b) => (!a || b.safety.score > a.safety.score ? b : a), null);
+  return { safer, extraMin: safer ? extra(safer) : 0 };
 }
