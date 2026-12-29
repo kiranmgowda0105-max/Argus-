@@ -112,13 +112,17 @@ export const ENV = {
   police: { max: 10, radiusKm: 0.5 }, // within 500 m of a police station
   activity: { max: 10, radiusKm: 0.1 }, // within 100 m of a shop/eatery/station (at night: only open or 24 h ones)
   mainRoad: { max: 10, radiusKm: 0.03 }, // within 30 m of a trunk/primary/secondary road (by day: full bonus for every road)
-  lighting: { max: 10, radiusKm: 0.03 }, // within 30 m of a lit road (by day: full bonus, daylight)
+  lighting: { max: 10, radiusKm: 0.03 }, // within 30 m of a street light or a lit road (by day: full bonus, daylight)
 };
 // In daylight every route gets the full main-road and lighting bonus: a small road is as good as a main road
 // unless people report a problem on it. After dark, main roads and lit roads get their bonus.
-// Most Bengaluru main roads have street lights but few are tagged in OpenStreetMap, so an untagged main road
-// counts as this much of a lit road. Not fully: it is a guess, and main roads already get their own bonus.
-export const ASSUMED_LIT = 0.5;
+// Where neither the city's street light map nor OpenStreetMap says anything, a road counts as this much of a lit
+// road, whatever its size. Measured in the mapped zone (Nagarbhavi area, Dec 2026): a light within 30 m on 70% of
+// main roads and 80% of residential streets, so there is no reason to assume main roads are better lit.
+export const ASSUMED_LIT = 0.7;
+// A spot without a light counts as really dark only inside the mapped zone: lights within this distance in at
+// least 3 of the 4 directions. At the edge of the map, "no light" only means "no data".
+export const LIGHT_MAP = { radiusKm: 0.25, minSides: 3 };
 
 export const SAMPLE_STEP_KM = 0.1; // sample a point every 100 m
 export const SHORT_ROUTE_KM = 0.3; // under 300 m: check only start and end points

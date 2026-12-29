@@ -11,6 +11,7 @@
     "seed": "node --env-file=.env scripts/seedReports.js",
     "seed:clear": "node --env-file=.env scripts/seedReports.js --clear",
     "places:build": "node scripts/fetchPlaces.js",
+    "lights:import": "node scripts/importStreetlights.js",
     "osm:prefetch": "node --env-file=.env scripts/fetchOsm.js",
     "check:rls": "node --env-file=.env scripts/checkRls.js",
     "telegram:webhook": "node --env-file=.env scripts/telegramWebhook.js",

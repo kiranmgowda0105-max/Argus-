@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { routesBBox, tilesForRoutes } from '../lib/tiles.js';
 import { loadOsmTiles } from '../lib/overpass.js';
+import { loadStreetlights } from '../lib/streetlights.js';
 
 const EMPTY_ENV = { police: [], hospital: [], clinic: [], ngo: [], activity: [], road: [] };
 
@@ -14,6 +15,7 @@ export function useScoringData(routes) {
   const [reports, setReports] = useState([]);
   const [ratings, setRatings] = useState([]);
   const [env, setEnv] = useState(EMPTY_ENV);
+  const [lights, setLights] = useState([]);
   const [envStatus, setEnvStatus] = useState({ state: 'idle', loaded: 0, total: 0 });
   const [error, setError] = useState('');
 
@@ -45,6 +47,9 @@ export function useScoringData(routes) {
 
     // 2. OpenStreetMap environment data (police, open places, main roads, lighting).
     const keys = tilesForRoutes(routes);
+    loadStreetlights(keys)
+      .then((l) => !controller.signal.aborted && setLights(l))
+      .catch((err) => console.warn('[streetlights]', err.message)); // the score then uses its estimate
     setEnvStatus({ state: 'loading', loaded: 0, total: keys.length });
     loadOsmTiles(keys, {
       signal: controller.signal,
@@ -59,5 +64,5 @@ export function useScoringData(routes) {
     return () => controller.abort();
   }, [routes]);
 
-  return { reports, ratings, env, envStatus, error };
+  return { reports, ratings, env, lights, envStatus, error };
 }

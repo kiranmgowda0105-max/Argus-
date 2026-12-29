@@ -220,7 +220,8 @@ A **weighted spatial risk model, not machine learning**. Every number can be exp
 | Police bonus | up to +10 | `10 × share of route within 500 m of a police station` |
 | Activity bonus | up to +10 | `10 × share of route within 100 m of a shop, eatery, ATM, fuel pump, hospital or station`. **At night only places known to be open at the departure time (or 24/7) count**; by day/evening, places not known to be closed count. Uses the OSM `opening_hours` tag (`src/lib/openingHours.js`). |
 | Main-road bonus | up to +10 | In daylight: full +10 for **every** road, so a small road is as good as a main road unless people report a problem on it. In the dark: `10 × share of route within 30 m of a trunk, primary or secondary road` |
-| Lighting bonus | up to +10 | In daylight (06:00–18:30): full +10. In the dark: `10 × share of route within 30 m of a lit road`. `lit=yes` counts fully. An untagged main road counts half (`ASSUMED_LIT`): most have street lights, but it is a guess and main roads already get their own bonus. |
+| Lighting bonus | up to +10 | In daylight (06:00–18:30): full +10. In the dark: `10 × average over the samples`: 1 if a street light (city light map) or a `lit=yes` road is within 30 m; 0 if the spot is inside the mapped zone (lights within 250 m on ≥ 3 of 4 sides) or tagged `lit=no`; otherwise the estimate 0.7 (`ASSUMED_LIT`) for every road, big or small. The estimate is measured: in the mapped zone 70% of main roads and 80% of residential streets have a light within 30 m |
+| Street light data | RR Nagar zone | BBMP 2024 light map via OpenCity (public domain), imported with `npm run lights:import` into `public/streetlights/`. Poles listed without a light are left out. It shows where lights were installed, not whether they work, so "Poor lighting" reports still matter |
 | Route-rating adjustment | −15 to +15 | From post-trip ratings on overlapping roads (within 25 m). Each rating's weight = overlap share × freshness. Average pulled towards 3★ by 1 "virtual" neutral rating. `adj = 15 × (avg − 3) / 2`. |
 | Route around problems | ≤ 20 spots | When the routes pass problems with risk ≥ 1, one more route is requested that keeps out of a 120 m square around each (OpenRouteService `avoid_polygons`). Shown only if it scores ≥ 3 more and takes ≤ 1.5× the fastest time |
 | Sampling step | 100 m | For all environment and rating coverage |
@@ -235,7 +236,7 @@ A **weighted spatial risk model, not machine learning**. Every number can be exp
 3. Merge duplicate **approved** reports of the same street problem. For each problem: `d = pointToLineDistance` (km). Include it if `d ≤ 0.05`.
 4. `reportRisk = severity × freshness × timeMult × confirmationBoost` (0 for lighting in daylight). Save `{id, category, ageDays, confirmCount, risk}` for the explanation.
 5. `riskPoints = 100 × (1 − e^(−k × totalRisk / 100))`.
-6. Sample a point every 100 m (routes under 300 m: only start and end). For each sample check: police station within 500 m; a counted place within 100 m (night: open/24 h only); main road within 30 m; lit road within 30 m. Each bonus = `10 × share of samples` (lighting and main road = 10 in daylight).
+6. Sample a point every 100 m (routes under 300 m: only start and end). For each sample check: police station within 500 m; a counted place within 100 m (night: open/24 h only); main road within 30 m; street light or lit road within 30 m (see Lighting bonus). Each bonus = `10 × share of samples` (lighting and main road = 10 in daylight).
 7. Ratings: for each route rating, overlap = share of samples within 25 m of its line; weight = overlap × freshness; `avg = (Σ w·stars + 3) / (Σ w + 1)`; `ratingAdj = 15 × (avg − 3) / 2`.
 8. `score = clamp(60 + bonuses + ratingAdj − riskPoints, 0, 100)`.
 9. Return `{ score, lengthKm, durationMin, riskPoints, bonus{police, activity, mainRoad, lighting}, coverage{…}, ratingAdj, confidence{level, coverage, items, sampleItems}, factors[] }`.
@@ -256,7 +257,7 @@ function scoreRoute(route, ctx, when):            // ctx = reports, OSM data, ra
     police     = 10 * share(samples within 500 m of a police station)
     activity   = 10 * share(samples within 100 m of a place counted at `when`)
     mainRoad   = not isDark(when) ? 10 : 10 * share(samples within 30 m of a main road)
-    lighting   = not isDark(when) ? 10 : 10 * share(samples within 30 m of a lit road)
+    lighting   = not isDark(when) ? 10 : 10 * average(lightingAt(sample))   // 1 lit, 0 dark, 0.7 unknown
     ratingAdj  = 15 * (shrunkWeightedAvgStars - 3) / 2   // 0 if no overlapping ratings
     score      = clamp(60 + police + activity + mainRoad + lighting + ratingAdj - riskPoints, 0, 100)
 ```

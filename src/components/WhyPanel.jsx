@@ -38,7 +38,7 @@ function envLine(f, night) {
     case 'mainRoad':
       return f.daylight ? 'Daylight: small roads count the same as main roads' : `${pct(f.coverage)} is on main roads`;
     case 'lighting':
-      return f.daylight ? 'Daylight: the whole route counts as lit' : `Street lighting: ${pct(f.coverage)} (main roads with no lighting data count half)`;
+      return f.daylight ? 'Daylight: the whole route counts as lit' : `Street lights: about ${pct(f.coverage)} of the route${f.known >= 0.05 ? ', from the city\'s 2024 light map and OpenStreetMap' : ''}${f.known < 0.95 ? ' (estimated where there is no data)' : ''}`;
     default:
       return '';
   }

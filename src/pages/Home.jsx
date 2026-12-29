@@ -143,7 +143,7 @@ export default function Home() {
 
   // Reports, route ratings and OpenStreetMap data for the area around the routes.
   const allRoutes = useMemo(() => (around ? [...routes, around] : routes), [routes, around]);
-  const { reports, ratings, env, envStatus, error: dataError } = useScoringData(allRoutes);
+  const { reports, ratings, env, lights, envStatus, error: dataError } = useScoringData(allRoutes);
   const ctx = useMemo(
     () =>
       prepareContext({
@@ -152,10 +152,11 @@ export default function Home() {
         police: env.police,
         activity: env.activity,
         roads: env.road,
+        lights,
         envLoaded: envStatus.loaded > 0,
         envComplete: envStatus.total > 0 && envStatus.loaded === envStatus.total,
       }),
-    [reports, ratings, env, envStatus.loaded, envStatus.total]
+    [reports, ratings, env, lights, envStatus.loaded, envStatus.total]
   );
 
   // Score every route in the browser. Changing the departure time re-scores instantly (no new API call).

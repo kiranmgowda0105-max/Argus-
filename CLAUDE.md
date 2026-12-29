@@ -57,7 +57,7 @@ tests/          scoring.test.js, openingHours.test.js, tripMonitor.test.js, help
 | Risk scale k | 2 → `riskPoints = 100 × (1 − e^(−k × totalRisk / 100))`; route length plays no part |
 | Data confidence (shown, never changes the score) | share of route with a report ≤ 250 m or overlapping rating from the last 90 days: high ≥ 60% and ≥ 5 items and all street data loaded; medium ≥ 25% and ≥ 2 items; else low |
 | Base score | 60 |
-| Environment bonuses (OSM) | each `10 × share of 100 m samples`: police ≤ 500 m · activity ≤ 100 m (night: only open/24 h places, via `opening_hours`) · main road (trunk/primary/secondary) ≤ 30 m · lit road ≤ 30 m. **Daylight (06:00–18:30): full 10 for both on every road, so small roads = main roads.** Dark: `lit=yes` counts 1, untagged main road 0.5 (`ASSUMED_LIT`) |
+| Environment bonuses (OSM) | each `10 × share of 100 m samples`: police ≤ 500 m · activity ≤ 100 m (night: only open/24 h places, via `opening_hours`) · main road (trunk/primary/secondary) ≤ 30 m · lit road ≤ 30 m. **Daylight (06:00–18:30): full 10 for both on every road, so small roads = main roads.** Dark (`lightingAt`): street light ≤ 30 m or `lit=yes` = 1; inside the light map's zone without one, or `lit=no` = 0; unknown = 0.7 for any road (`ASSUMED_LIT`, measured) |
 | Route around problems (`AVOID`) | if the routes pass problems with risk ≥ 1, `/api/routes` with `avoid` asks ORS for one more route (`avoid_polygons`, 120 m squares, not within 120 m of start/end); shown only if ≥ 3 points better and ≤ 1.5× the fastest time |
 | Verdict (`compareWithFastest`, RouteVerdict.jsx) | one plain sentence comparing the recommendation with the fastest route |
 | Route ratings | overlap (≤ 25 m) × freshness weighted, shrunk to 3★ with prior 1; `adj = 15 × (avg − 3) / 2` (±15) |
@@ -71,6 +71,8 @@ Only **approved** reports count. Edge cases: one ORS route → retry with detour
 Ride Mode (`TRIP` in config.js, logic in `src/lib/tripMonitor.js`, evaluated server-side on each ping): ping every 20 s (10 s after SOS) · deviation = > 300 m from ALL suggested routes for 2 pings (fixes > 150 m accuracy ignored; 5 min snooze after "I'm OK") · long stop = within 75 m for > 5 min and > 300 m from destination · "Are you OK?" unanswered 2 min → alert once (ping or cron) · missed ETA → cron alerts once (conditional update) · trips written only by the api (service role); one ongoing ride per user · rating geometry trimmed 300 m each end · Google Maps link = destination + 3 waypoints farthest from other routes · tracking page hides location after the ride ends.
 
 Alerts must arrive: `notifyContacts` with a `kind` saves each message per contact in `alert_queue` (005, service role only) before sending and deletes it when delivered; cron `retryAlerts` resends leftovers for 60 min (`TRIP.alertRetryMin`), skipping ones no longer true (`stillNeeded`).
+
+Street lights: BBMP 2024 map, RR Nagar zone only (`public/streetlights/<tile>.json`, loaded per tile by `src/lib/streetlights.js`, not precached). `npm run lights:import -- <all zone .kml files>` rebuilds them; Kiran downloads the KMLs by hand (OpenCity blocks bots).
 
 OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (types police/hospital/clinic/ngo/activity/road), weekly refresh. Overpass is unreliable: 3 servers, client backoff 5 s/15 s/45 s/2 min, `npm run osm:prefetch` to warm.
 

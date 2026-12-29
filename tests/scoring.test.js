@@ -203,16 +203,16 @@ describe('main road and lighting', () => {
     const r = score(route, { roads: [road(0, 2, { main: true }, 0.06)] }, NIGHT);
     expect(r.coverage.mainRoad).toBe(0);
   });
-  it('counts an untagged main road as half lit at night, and not at all if tagged lit=no', () => {
+  it('uses the estimate for an untagged road at night, and nothing if tagged lit=no', () => {
     const lit = score(route, { roads: [road(0, 2, { main: true })] }, NIGHT);
     const dark = score(route, { roads: [road(0, 2, { main: true, lit: 'no' })] }, NIGHT);
-    expect(lit.coverage.lighting).toBe(0.5);
+    expect(lit.coverage.lighting).toBeCloseTo(0.7, 6);
     expect(dark.coverage.lighting).toBe(0);
   });
-  it('counts a side road as lit only when tagged lit=yes', () => {
+  it('estimates a side road the same as a main road, and counts it fully when tagged lit=yes', () => {
     const untagged = score(route, { roads: [road(0, 2, { main: false })] }, NIGHT);
     const tagged = score(route, { roads: [road(0, 2, { main: false, lit: 'yes' })] }, NIGHT);
-    expect(untagged.coverage.lighting).toBe(0);
+    expect(untagged.coverage.lighting).toBeCloseTo(0.7, 6);
     expect(tagged.coverage.lighting).toBe(1);
   });
 });
@@ -533,5 +533,31 @@ describe('recommendation compared with the fastest route', () => {
     const safer = r('B', 35, []);
     expect(compareWithFastest([r('A', 20, bad()), safer], 'A')).toMatchObject({ kind: 'tradeoff', other: safer });
     expect(compareWithFastest([r('A', 20, bad()), r('B', 35, bad())], 'A').kind).toBe('no-better');
+  });
+});
+
+describe('city street light map', () => {
+  const route = straightRoute(2);
+  const P = (km, north) => [at(km, north).lng, at(km, north).lat];
+  const row = (from, to, north) => Array.from({ length: Math.round((to - from) / 0.03) + 1 }, (_, i) => P(from + i * 0.03, north));
+  const lit = (lights, extra = {}) => score(route, { lights, envLoaded: true, ...extra }, NIGHT);
+  it('a street with real lights counts as fully lit', () => {
+    const r = lit(row(0, 2, 0.01));
+    expect(r.coverage.lighting).toBe(1);
+    expect(r.factors.find((f) => f.type === 'lighting').known).toBe(1);
+  });
+  it('a street without lights inside the mapped zone counts as dark', () => {
+    const r = lit([...row(-0.3, 2.3, 0.1), ...row(-0.3, 2.3, -0.1)], { roads: [road(0, 2, { main: true })] });
+    expect(r.coverage.lighting).toBe(0);
+  });
+  it('at the edge of the map, no light means no data, not dark', () => {
+    const r = lit(row(-0.3, 2.3, 0.1)); // lights only on one side
+    expect(r.coverage.lighting).toBeCloseTo(0.7, 6);
+    expect(r.factors.find((f) => f.type === 'lighting').known).toBe(0);
+  });
+  it('a lit small street beats an unlit one, and changes nothing by day', () => {
+    const dark = [...row(-0.3, 2.3, 0.1), ...row(-0.3, 2.3, -0.1)];
+    expect(lit(row(0, 2, 0.01)).score).toBeGreaterThan(lit(dark).score);
+    expect(score(route, { lights: dark, envLoaded: true }, DAY).score).toBe(score(route, { envLoaded: true }, DAY).score);
   });
 });

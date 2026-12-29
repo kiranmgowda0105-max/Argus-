@@ -26,6 +26,7 @@ import {
   MAX_RISK_POINTS,
   ENV,
   ASSUMED_LIT,
+  LIGHT_MAP,
   AVOID,
   SAMPLE_STEP_KM,
   SHORT_ROUTE_KM,
@@ -171,11 +172,12 @@ export function placeCountsAt(place, when, band = timeBand(when)) {
 //   police:   [{ name, lat, lng }]
 //   activity: [{ lat, lng, oh? }]           (oh = OSM opening_hours)
 //   roads:    [{ c: [[lng, lat]...], main: bool, lit: 'yes' | 'no' | undefined }]
+//   lights:   [[lng, lat], ...]             (city street light map)
 //   ratings:  [{ id, rating, tags, geometry: [[lng, lat]...], created_at, is_sample }]
 //   envLoaded: true once OSM data for the area has arrived
 // }
 
-export function prepareContext({ reports = [], police = [], activity = [], roads = [], ratings = [], envLoaded = false, envComplete = envLoaded } = {}) {
+export function prepareContext({ reports = [], police = [], activity = [], roads = [], lights = [], ratings = [], envLoaded = false, envComplete = envLoaded } = {}) {
   const project = makeProjector();
   const approved = reports.filter((r) => (!r.status || r.status === 'approved') && !r.fixed_at); // only approved, unfixed reports count
   const problems = mergeReports(approved, project);
@@ -188,7 +190,9 @@ export function prepareContext({ reports = [], police = [], activity = [], roads
     policeGrid: pointGrid(police, project, 0.5),
     mainRoadGrid: lineGrid(roads.filter((r) => r.main), project, 0.1),
     litGrid: lineGrid(roads.filter((r) => r.lit === 'yes'), project, 0.1),
-    maybeLitGrid: lineGrid(roads.filter((r) => r.main && r.lit !== 'yes' && r.lit !== 'no'), project, 0.1),
+    unlitGrid: lineGrid(roads.filter((r) => r.lit === 'no'), project, 0.1),
+    lightGrid: pointGrid(lights.map(([lng, lat]) => ({ lng, lat, xy: project(lng, lat) })), project, 0.05),
+    assumedLit: envLoaded || roads.length ? ASSUMED_LIT : 0, // no estimate before any street data has arrived
     activity,
     activityGrids: new Map(), // memoised per departure minute (opening hours depend on it)
     ratings,
@@ -207,6 +211,19 @@ function activityGridFor(ctx, when, band) {
     ctx.activityGrids.set(key, pointGrid(counted, ctx.project, 0.2));
   }
   return ctx.activityGrids.get(key);
+}
+
+// Is this spot lit after dark? → { lit: 0 to 1, known: from real data, not our estimate }
+function lightingAt(ctx, x, y) {
+  const r = ENV.lighting.radiusKm;
+  if (ctx.lightGrid.any(x, y, r) || ctx.litGrid.any(x, y, r)) return { lit: 1, known: true };
+  const sides = new Set();
+  ctx.lightGrid.near(x, y, LIGHT_MAP.radiusKm, ({ xy }) => {
+    sides.add((xy[0] > x ? 1 : 0) + (xy[1] > y ? 2 : 0));
+    return sides.size >= LIGHT_MAP.minSides; // enough: stop looking
+  });
+  if (sides.size >= LIGHT_MAP.minSides || ctx.unlitGrid.any(x, y, r)) return { lit: 0, known: true };
+  return { lit: ctx.assumedLit, known: false };
 }
 
 // --- Main scoring function ------------------------------------------------
@@ -242,7 +259,8 @@ export function scoreRoute(route, ctx, { when = new Date(), now = new Date() } =
   // 2. Environment: share of 100 m sample points meeting each condition.
   const samples = sampleLine(route.coordinates, SAMPLE_STEP_KM, SHORT_ROUTE_KM, ctx.project);
   const activityGrid = activityGridFor(ctx, when, band);
-  let nPolice = 0, nActive = 0, nMain = 0, nLit = 0;
+  const dark = isDark(when);
+  let nPolice = 0, nActive = 0, nMain = 0, nLit = 0, nLightKnown = 0;
   const ratingHits = new Map(); // rating id → number of samples near it
   const recent = (item) => ageInDays(item, now) <= CONFIDENCE.maxAgeDays;
   const known = new Map(); // recent community items near the route: id → is it sample data?
@@ -251,8 +269,11 @@ export function scoreRoute(route, ctx, { when = new Date(), now = new Date() } =
     if (ctx.policeGrid.any(x, y, ENV.police.radiusKm)) nPolice++;
     if (activityGrid.any(x, y, ENV.activity.radiusKm)) nActive++;
     if (ctx.mainRoadGrid.any(x, y, ENV.mainRoad.radiusKm)) nMain++;
-    if (ctx.litGrid.any(x, y, ENV.lighting.radiusKm)) nLit++;
-    else if (ctx.maybeLitGrid.any(x, y, ENV.lighting.radiusKm)) nLit += ASSUMED_LIT;
+    if (dark) {
+      const { lit, known: certain } = lightingAt(ctx, x, y);
+      nLit += lit;
+      if (certain) nLightKnown++;
+    }
     const seen = new Set();
     let covered = false;
     ctx.problemGrid.near(x, y, CONFIDENCE.radiusKm, (r) => {
@@ -273,7 +294,6 @@ export function scoreRoute(route, ctx, { when = new Date(), now = new Date() } =
     if (covered) nKnown++;
   }
   const n = samples.length;
-  const dark = isDark(when);
   const coverage = {
     police: nPolice / n,
     activity: nActive / n,
@@ -311,7 +331,7 @@ export function scoreRoute(route, ctx, { when = new Date(), now = new Date() } =
     .map((h) => ({ type: 'report', ...h, points: h.risk ? -h.risk * perRisk : 0, timeBand: band.id }))
     .sort((a, b) => a.points - b.points);
   for (const k of ['police', 'activity', 'mainRoad', 'lighting']) {
-    factors.push({ type: k, coverage: coverage[k], points: bonus[k], daylight: (k === 'lighting' || k === 'mainRoad') && !dark });
+    factors.push({ type: k, coverage: coverage[k], points: bonus[k], daylight: (k === 'lighting' || k === 'mainRoad') && !dark, ...(k === 'lighting' && { known: nLightKnown / n }) });
   }
   if (usedRatings.length) {
     const avg = wSum ? wrSum / wSum : 0;
