@@ -14,7 +14,7 @@ import RatingForm from '../components/RatingForm.jsx';
 import RideSimulatorPanel, { useRideSimulator } from '../components/RideSimulator.jsx';
 import { KeepOpenNotice } from './RideStart.jsx';
 import { RIDE_TYPES, TRIP } from '../lib/config.js';
-import { ONGOING, fetchTrip, tripAction, sendSos, hasRated } from '../lib/trips.js';
+import { ONGOING, fetchTrip, tripAction, hasRated } from '../lib/trips.js';
 import { pickWaypoints, googleMapsUrl, travelModeFor } from '../lib/tripMonitor.js';
 import { useGeolocation, useWakeLock, useNow } from '../hooks/useRideSensors.js';
 
@@ -190,6 +190,7 @@ export default function Trip() {
   const [trip, setTrip] = useState(undefined); // undefined = loading, null = not found
   const [check, setCheck] = useState(null);
   const [dismissedCheck, setDismissedCheck] = useState(null); // startedAt of a check answered with SOS
+  const [sosRequest, setSosRequest] = useState(0); // +1 = send SOS now (from the "Are you OK?" screen)
   const [notice, setNotice] = useState(location.state?.justStarted ? location.state : null);
   const [pingError, setPingError] = useState('');
   const [lastPing, setLastPing] = useState(null);
@@ -214,7 +215,7 @@ export default function Trip() {
       if (t) setCheck(checkFromRow(t));
     } catch (err) {
       setError(err.message);
-      setTrip(null);
+      setTrip((t) => t ?? null); // no internet mid-ride: keep the ride and its SOS buttons on screen
     }
   }, [id]);
   useEffect(() => {
@@ -281,16 +282,9 @@ export default function Trip() {
     if (!window.confirm('End this ride without arriving? Live tracking stops and your contacts are told.')) return;
     await act('cancel', {}, 'cancel');
   }
-  async function sosFromCheck() {
+  function sosFromCheck() {
     setDismissedCheck(check?.startedAt);
-    const p = posRef.current;
-    try {
-      const r = await sendSos({ tripId: id, lat: p?.lat, lng: p?.lng, accuracy: p?.accuracy });
-      setNotice({ sos: true, notified: r });
-    } catch (err) {
-      setError(`SOS failed: ${err.message}. Call 112.`);
-    }
-    load();
+    setSosRequest((n) => n + 1);
   }
 
   // --- Render ---------------------------------------------------------------
@@ -325,7 +319,7 @@ export default function Trip() {
       )}
       {showDriver && <DriverScreen trip={trip} me={position} mapsUrl={mapsUrl} onClose={() => setShowDriver(false)} />}
 
-      <div className="relative h-[34vh] shrink-0">
+      <div className="relative h-[34vh] min-h-20 shrink">
         <RideMap route={trip.route_geometry} alternatives={trip.alt_geometries ?? []} me={position} dest={dest} />
         <span className="absolute left-3 top-3 z-[1000] inline-flex items-center gap-2 rounded-md border border-ink/15 bg-white py-1.5 pl-2.5 pr-3 text-sm font-semibold text-ink shadow-[var(--shadow-float)]">
           <span className="relative flex size-2.5" aria-hidden="true">
@@ -353,8 +347,7 @@ export default function Trip() {
               </div>
             </Notice>
           )}
-          {notice?.sos && <Notice tone="error">SOS sent to {notice.notified?.sent ?? 0} contact(s). Call 112 if you are in danger.</Notice>}
-          {trip.sos_at && !notice?.sos && <Notice tone="error">SOS sent at {clock(trip.sos_at)}. Your location now updates every 10 seconds.</Notice>}
+          {trip.sos_at && <Notice tone="error">SOS sent at {clock(trip.sos_at)}. Your location now updates every 10 seconds.</Notice>}
 
           <Countdown eta={trip.eta} status={trip.status} />
 
@@ -415,7 +408,7 @@ export default function Trip() {
         </div>
       </div>
 
-      <EmergencyBar tripId={id} position={position} onSent={load} />
+      <EmergencyBar tripId={id} position={position} trackUrl={trackUrl} sosRequest={sosRequest} onSent={load} />
     </div>
   );
 }

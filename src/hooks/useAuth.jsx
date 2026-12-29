@@ -1,6 +1,7 @@
 // Login state for the whole app: session, profile (name, role) and auth actions.
 import { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
+import { clearSosContacts } from '../lib/sosSms.js';
 
 const AuthContext = createContext(null);
 
@@ -15,7 +16,10 @@ export function AuthProvider({ children }) {
       setSession(data.session);
       setLoading(false);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+      if (event === 'SIGNED_OUT') clearSosContacts(); // don't leave contacts' numbers on the phone
+      setSession(s);
+    });
     return () => sub.subscription.unsubscribe();
   }, []);
 

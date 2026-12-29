@@ -10,6 +10,7 @@ import {
   listContacts,
   addContact,
   deleteContact,
+  setContactPhone,
   isLinked,
   telegramLink,
   inviteText,
@@ -58,6 +59,19 @@ function ContactCard({ contact, myName, onChanged }) {
     if (!window.confirm(`Remove ${contact.name}? They will stop getting your ride messages.`)) return;
     try {
       await deleteContact(contact.id);
+      onChanged();
+    } catch (err) {
+      setMsg({ ok: false, text: err.message });
+    }
+  }
+
+  async function addPhone() {
+    const phone = window.prompt(`Phone number for ${contact.name}`, '');
+    if (!phone?.trim()) return;
+    if (phone.replace(/\D/g, '').length < 10) return setMsg({ ok: false, text: 'Enter a full phone number (at least 10 digits).' });
+    try {
+      await setContactPhone(contact.id, phone);
+      setMsg(null);
       onChanged();
     } catch (err) {
       setMsg({ ok: false, text: err.message });
@@ -122,6 +136,11 @@ function ContactCard({ contact, myName, onChanged }) {
           </div>
         </>
       )}
+      {!contact.phone && (
+        <Button variant="secondary" block onClick={addPhone} icon={MessageSquare} className="mt-2">
+          Add phone for SMS backup
+        </Button>
+      )}
       {msg && (
         <Notice tone={msg.ok ? 'success' : 'error'} className="mt-3 break-all">
           {msg.text}
@@ -168,9 +187,9 @@ function AddContactForm({ onAdded }) {
             <option key={r}>{r}</option>
           ))}
         </select>
-        <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={20} aria-label="Phone (optional)" placeholder="Phone (optional)" className={inputClass} />
+        <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={20} aria-label="Phone (for SMS backup)" placeholder="Phone (for SMS)" className={inputClass} />
       </div>
-      <Fine>The phone number is only used for your WhatsApp and SMS share buttons. Alerts are sent through Telegram.</Fine>
+      <Fine>Alerts are sent through Telegram. If SOS can't use the internet, ARGUS offers a ready-written SMS to this number, so add it if you can.</Fine>
       {error && <Notice tone="error">{error}</Notice>}
       <Button type="submit" disabled={busy} block>
         {busy ? 'Adding…' : 'Add contact'}

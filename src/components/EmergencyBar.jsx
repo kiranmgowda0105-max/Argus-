@@ -1,32 +1,93 @@
 // SOS + Call 112: always visible at the bottom of the active trip screen.
 // SOS sends the live location to every linked contact after a 3-second countdown (protects against
 // pocket taps, needs no second tap). Never contacts the police automatically.
+// If the internet is down or slow, or not every contact was reached, it offers a ready-written SMS.
 import { useEffect, useRef, useState } from 'react';
-import { Phone, Siren } from 'lucide-react';
+import { MessageSquare, Phone, Siren } from 'lucide-react';
 import { sendSos } from '../lib/trips.js';
 import { getPositionOnce } from '../hooks/useRideSensors.js';
+import { useAuth } from '../hooks/useAuth.jsx';
+import { listContacts } from '../lib/contacts.js';
+import { loadSosContacts, smsHref, sosSmsText } from '../lib/sosSms.js';
 
 const COUNTDOWN = 3;
+const SLOW_MS = 4000; // still not sent after this long → offer the SMS as well
 
-export default function EmergencyBar({ tripId = null, position = null, onSent }) {
+function SmsBackup({ contacts, text }) {
+  const cls = 'flex min-h-14 w-full items-center justify-center gap-2 rounded-md bg-white px-3 text-lg font-bold text-ink ring-2 ring-inset ring-ink';
+  return (
+    <div className={`mb-2.5 grid gap-2 ${contacts.length > 2 ? "grid-cols-2" : ""}`}>
+      {contacts.map((c) => (
+        <a key={c.id} href={smsHref(c.phone, text)} className={cls}>
+          <MessageSquare aria-hidden="true" className="size-5 shrink-0" strokeWidth={2.25} />
+          <span className="truncate">SMS {c.name}</span>
+        </a>
+      ))}
+      {!contacts.length && (
+        <a href={smsHref('', text)} className={cls}>
+          <MessageSquare aria-hidden="true" className="size-5 shrink-0" strokeWidth={2.25} />
+          SMS someone you trust
+        </a>
+      )}
+      <p className="col-span-full text-center text-xs text-ink/70">Works without internet. Your SMS app opens with the message ready: press Send.</p>
+    </div>
+  );
+}
+
+export default function EmergencyBar({ tripId = null, position = null, trackUrl = null, sosRequest = 0, onSent }) {
+  const { user, profile } = useAuth();
   const [count, setCount] = useState(null); // null = idle; number = counting down
   const [state, setState] = useState({ kind: 'idle', text: '' }); // idle | sending | sent | error
+  const [offerSms, setOfferSms] = useState(false);
+  const [lastPos, setLastPos] = useState(null); // one-off fix, when the ride has no GPS position yet
+  const [contacts, setContacts] = useState([]);
   const timer = useRef(null);
 
   useEffect(() => () => clearInterval(timer.current), []);
 
+  // Numbers saved on this phone first; refreshed while there is internet.
+  const userId = user?.id;
+  useEffect(() => {
+    setContacts(loadSosContacts(userId));
+    listContacts().then((c) => setContacts(c.filter((x) => x.phone))).catch(() => {});
+  }, [userId]);
+
+  // "I need help" on the "Are you OK?" screen sends from here too, so it gets the same SMS backup.
+  useEffect(() => {
+    if (!sosRequest) return;
+    clearInterval(timer.current);
+    send();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sosRequest]);
+
   async function send() {
     setCount(null);
     setState({ kind: 'sending', text: 'Sending SOS…' });
+    if (navigator.onLine === false) setOfferSms(true);
+    const slow = setTimeout(() => {
+      setOfferSms(true);
+      setState({ kind: 'sending', text: 'Still trying to send over the internet. Send an SMS as well.' });
+    }, SLOW_MS);
     try {
       const pos = position ?? (await getPositionOnce());
+      if (pos) setLastPos({ ...pos, ts: pos.ts ?? Date.now() });
       const r = await sendSos({ tripId, lat: pos?.lat, lng: pos?.lng, accuracy: pos?.accuracy });
       if (r.duplicate) setState({ kind: 'sent', text: 'SOS already sent a moment ago. Your contacts can follow your live location.' });
-      else if (!r.total) setState({ kind: 'error', text: 'No trusted contact has linked Telegram, so nobody was alerted. Call 112 now if you are in danger.' });
-      else setState({ kind: 'sent', text: `SOS sent to ${r.sent} of ${r.total} contact${r.total > 1 ? 's' : ''} with your location.${tripId ? ' Keep this screen open so they can follow you live.' : ''}` });
+      else if (!r.sent) {
+        setOfferSms(true);
+        const why = r.total ? 'Telegram could not reach your contacts' : 'No trusted contact has linked Telegram';
+        setState({ kind: 'error', text: `${why}, so nobody was alerted. Send an SMS, or call 112 now if you are in danger.` });
+      } else {
+        setOfferSms(r.sent < r.total);
+        setState({ kind: 'sent', text: `SOS sent to ${r.sent} of ${r.total} contact${r.total > 1 ? 's' : ''} with your location.${tripId ? ' Keep this screen open so they can follow you live.' : ''}` });
+      }
       onSent?.();
     } catch (err) {
-      setState({ kind: 'error', text: `SOS could not be sent (${err.message}). Call 112 now if you are in danger.` });
+      setOfferSms(true);
+      const why = err.status ? err.message : 'no internet connection';
+      setState({ kind: 'error', text: `SOS could not be sent (${why}). Send an SMS, or call 112 now if you are in danger.` });
+    } finally {
+      clearTimeout(slow);
     }
   }
 
@@ -59,6 +120,7 @@ export default function EmergencyBar({ tripId = null, position = null, onSent })
           {state.text}
         </p>
       )}
+      {offerSms && <SmsBackup contacts={contacts} text={sosSmsText({ name: profile?.name, position: position ?? lastPos, trackUrl })} />}
       {count !== null ? (
         <div className="flex gap-2">
           <button

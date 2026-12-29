@@ -2,6 +2,7 @@
 // RLS: users only ever see and change their own contacts. telegram_chat_id is set only by the
 // bot webhook on the server, never by the browser.
 import { supabase, apiFetch } from './supabase.js';
+import { saveSosContacts } from './sosSms.js';
 
 export const BOT_USERNAME = (import.meta.env.VITE_TELEGRAM_BOT_USERNAME || '').replace(/^@/, '');
 export const RELATIONS = ['Mother', 'Father', 'Guardian', 'Sibling', 'Partner', 'Friend', 'Other'];
@@ -11,6 +12,9 @@ const COLUMNS = 'id, name, relation, phone, link_code, telegram_chat_id, linked_
 export async function listContacts() {
   const { data, error } = await supabase.from('contacts').select(COLUMNS).order('created_at');
   if (error) throw new Error(`Could not load contacts: ${error.message}`);
+  // Keep names + numbers on this phone for the SMS backup, which must work without internet.
+  const { data: auth } = await supabase.auth.getSession();
+  saveSosContacts(auth.session?.user?.id, data);
   return data;
 }
 
@@ -22,6 +26,11 @@ export async function addContact({ name, relation, phone }) {
     .single();
   if (error) throw new Error(`Could not add the contact: ${error.message}`);
   return data;
+}
+
+export async function setContactPhone(id, phone) {
+  const { error } = await supabase.from('contacts').update({ phone: phone.replace(/[^\d+]/g, '') || null }).eq('id', id);
+  if (error) throw new Error(`Could not save the number: ${error.message}`);
 }
 
 export async function deleteContact(id) {

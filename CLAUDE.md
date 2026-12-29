@@ -35,10 +35,10 @@ supabase/migrations/001_init.sql, 002_ride_mode.sql, 003_places.sql
 src/components/ MapView, RouteCard, WhyPanel, SafetySlider, ReportForm, RideMap, EmergencyBar, AreYouOk, DriverScreen, RatingForm, Navbar…
 src/pages/      Login, Register, Home, Report, ReportDetail, Ride, RideStart, Trip, Track, Contacts,
                 Places, Rights, Support, Admin, AdminStats, Profile
-src/lib/        supabase.js, ors.js, nominatim.js, overpass.js, scoring.js, config.js, geo.js, tripMonitor.js, trips.js, contacts.js
+src/lib/        supabase.js, ors.js, nominatim.js, overpass.js, scoring.js, config.js, geo.js, tripMonitor.js, trips.js, contacts.js, sosSms.js
 src/data/       helplines.json, whatToDo.json, rights/*.md (fir, zero-fir, posh, cyber-harassment)
 src/hooks/      useAuth.jsx, useScoringData.js, useRideSensors.js…
-tests/          scoring.test.js, openingHours.test.js, tripMonitor.test.js, helpContent.test.js
+tests/          scoring.test.js, openingHours.test.js, tripMonitor.test.js, helpContent.test.js, sosSms.test.js
 ```
 
 ## Scoring constants (`src/lib/config.js`) — weighted spatial risk model, not ML

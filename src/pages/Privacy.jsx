@@ -45,6 +45,7 @@ export default function Privacy() {
 
       <Section title="Trusted contacts">
         <p>Their name, relation and phone number, visible only to you. When a contact links Telegram, we store their Telegram chat id so the bot can message them. They can stop anytime by sending /stop to the bot.</p>
+        <p>Names and phone numbers are also kept on your phone, so the SOS text message works without internet. They are removed when you log out.</p>
       </Section>
 
       <Section title="Who else is involved">
