@@ -13,13 +13,17 @@ export const ROUTE_COLORS = ['#0e7c86', '#3d5fc4', '#8a4bb5'];
 // Zooms the map to show the routes (or the chosen places) whenever they change.
 function FitBounds({ routes, from, to }) {
   const map = useMap();
+  // By position, not by object: when only the address label arrives, the map must not jump again.
+  const ends = [from, to].map((p) => (p ? `${p.lat},${p.lng}` : '')).join('|');
+  const shapes = routes.map((r) => `${r.id}:${r.coordinates.length}:${r.distanceKm}`).join('|');
   useEffect(() => {
     const points = routes.flatMap((r) => r.coordinates.map(toLatLng));
     if (from) points.push([from.lat, from.lng]);
     if (to) points.push([to.lat, to.lng]);
     if (points.length === 1) map.setView(points[0], 15);
     else if (points.length > 1) map.fitBounds(points, { padding: [30, 30] });
-  }, [map, routes, from, to]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, shapes, ends]);
   return null;
 }
 

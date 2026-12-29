@@ -150,7 +150,7 @@ Around the route planner, the platform adds a **safe places map**, a **legal rig
 ```
 
 **Request flow for one route search:**
-1. The user sets the source and destination: by typing (Nominatim returns coordinates), with **My location** (best GPS fix within 10 s; if worse than 60 m the map opens to correct it), or with **Pick on map** (full-screen map, pin fixed in the centre). Routes use the exact pin; Nominatim reverse geocoding only supplies the address label.
+1. The user sets the source and destination: by typing (Nominatim returns coordinates), with **My location** (best GPS fix within 4 s of the first one, else a rough network position; if worse than 60 m the map opens to correct it), or with **Pick on map** (full-screen map, pin fixed in the centre). Routes use the exact pin; Nominatim reverse geocoding only supplies the address label.
 2. The app calls `/api/routes`, which calls ORS and returns 2–3 alternative routes.
 3. The app loads approved reports and anonymous route ratings for the area from Supabase, and OpenStreetMap data (police, open places, main roads, lighting) for the map tiles around the routes from `/api/osm` (cached). OSM data may arrive later; scores update when it does.
 4. The scoring engine scores each route in the browser and builds the explanation list.

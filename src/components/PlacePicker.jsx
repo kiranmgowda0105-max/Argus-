@@ -11,15 +11,15 @@ import { locateMe, ROUGH_ACCURACY_M } from '../lib/locate.js';
 const MIN_PICK_ZOOM = 15; // further out, one pixel is too many metres to call it exact
 const CLOSE_ZOOM = 18;
 
-function Controller({ mapRef, onMove }) {
+// Reports only the zoom level: re-rendering on every move made the map stutter on phones.
+function Controller({ mapRef, onZoom }) {
   const map = useMap();
   useEffect(() => {
     mapRef.current = map;
     map.getContainer().focus({ preventScroll: true }); // arrow keys and +/− move the map
   }, [map, mapRef]);
   useMapEvents({
-    move: () => onMove({ center: map.getCenter(), zoom: map.getZoom() }),
-    zoomend: () => onMove({ center: map.getCenter(), zoom: map.getZoom() }),
+    zoomend: () => onZoom(map.getZoom()),
     click: (e) => map.setView(e.latlng, Math.max(map.getZoom(), 17)), // tap a spot: bring it under the pin
   });
   return null;
@@ -30,7 +30,7 @@ export default function PlacePicker({ which, start, other, onPick, onClose }) {
   const isFrom = which === 'from';
   const centre = start ?? other;
   const initial = { center: centre ? { lat: centre.lat, lng: centre.lng } : { lat: BENGALURU_CENTER[0], lng: BENGALURU_CENTER[1] }, zoom: start ? CLOSE_ZOOM : other ? 14 : 12 };
-  const [view, setView] = useState(initial);
+  const [zoom, setZoom] = useState(initial.zoom);
   const [me, setMe] = useState(start?.accuracy ? start : null);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState('');
@@ -64,12 +64,13 @@ export default function PlacePicker({ which, start, other, onPick, onClose }) {
   }
 
   function confirm() {
-    const p = { lat: view.center.lat, lng: view.center.lng };
+    const { lat, lng } = mapRef.current.getCenter();
+    const p = { lat, lng };
     if (!inBengaluru(p)) return setError('ARGUS covers Bengaluru only. Please pick a place in the city.');
     onPick(p);
   }
 
-  const tooFar = view.zoom < MIN_PICK_ZOOM;
+  const tooFar = zoom < MIN_PICK_ZOOM;
   const round = 'flex size-12 items-center justify-center rounded-md border border-ink/20 bg-white text-ink shadow-[var(--shadow-float)] disabled:opacity-60';
   return (
     <div className="fixed inset-0 z-[2000] flex flex-col bg-mist" role="dialog" aria-modal="true" aria-labelledby="picker-title">
@@ -87,7 +88,7 @@ export default function PlacePicker({ which, start, other, onPick, onClose }) {
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
             maxZoom={19}
           />
-          <Controller mapRef={mapRef} onMove={setView} />
+          <Controller mapRef={mapRef} onZoom={setZoom} />
           {other && <CircleMarker center={[other.lat, other.lng]} radius={8} interactive={false} pathOptions={{ color: '#fff', weight: 3, fillColor: isFrom ? '#b42318' : '#1f7a4d', fillOpacity: 1 }} />}
           {me && <Circle center={[me.lat, me.lng]} radius={me.accuracy} interactive={false} pathOptions={{ color: '#3d5fc4', weight: 1, fillOpacity: 0.12 }} />}
           {me && <CircleMarker center={[me.lat, me.lng]} radius={6} interactive={false} pathOptions={{ color: '#fff', weight: 2, fillColor: '#3d5fc4', fillOpacity: 1 }} />}

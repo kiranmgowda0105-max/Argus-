@@ -44,7 +44,7 @@ function EnvStatus({ status }) {
 }
 
 // One of the two stacked place inputs. The dot on the left matches the start / end marker on the map.
-function PlaceField({ id, label, placeholder, field, onChange, onPick, onMap, onLocate, locating, dot }) {
+function PlaceField({ id, label, placeholder, field, onChange, onPick, onMap, onLocate, locating, locateError, dot }) {
   const tool = 'inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-brand-700 hover:bg-mist disabled:opacity-60';
   return (
     <div>
@@ -75,6 +75,11 @@ function PlaceField({ id, label, placeholder, field, onChange, onPick, onMap, on
           {field.selected ? 'Adjust on map' : 'Pick on map'}
         </button>
       </div>
+      {locateError && (
+        <div className="px-3 pb-3">
+          <Notice tone="error">{locateError}</Notice>
+        </div>
+      )}
       {field.options.length > 1 && (
         <div className="mx-2 mb-2 rounded-md bg-caution-soft p-1.5">
           <p className="px-2 py-1 text-sm font-semibold text-[#5c3700]">Which one did you mean?</p>
@@ -111,6 +116,7 @@ export default function Home() {
   const [heat, setHeat] = useState([]);
   const [picker, setPicker] = useState(null); // { which: 'from' | 'to', start } while the full-screen map is open
   const [locating, setLocating] = useState(false);
+  const [locateError, setLocateError] = useState(''); // shown right under the button, not below the form
   const latest = useRef({}); // current values for GPS / address answers that arrive later
   latest.current = { from, to, profile };
   const locateRun = useRef(0); // typing or picking another start cancels a GPS search
@@ -230,21 +236,22 @@ export default function Home() {
   function cancelLocate() {
     locateRun.current++;
     setLocating(false);
+    setLocateError('');
   }
 
   // Runs only when the user taps "My location". A rough fix opens the map so the pin can be corrected.
   async function useMyLocation() {
     const run = ++locateRun.current;
     setLocating(true);
-    setError('');
+    setLocateError('');
     try {
       const p = await locateMe();
       if (run !== locateRun.current) return;
-      if (!inBengaluru(p)) setError('You seem to be outside Bengaluru, and ARGUS covers only the city. Search or pick a start on the map.');
+      if (!inBengaluru(p)) setLocateError('You seem to be outside Bengaluru, and ARGUS covers only the city. Search or pick a start on the map.');
       else if (p.accuracy > ROUGH_ACCURACY_M) setPicker({ which: 'from', start: p });
       else setPoint('from', p, 'My location');
     } catch (err) {
-      if (run === locateRun.current) setError(err.message);
+      if (run === locateRun.current) setLocateError(err.message);
     } finally {
       if (run === locateRun.current) setLocating(false);
     }
@@ -325,7 +332,7 @@ export default function Home() {
 
           <form onSubmit={handleSubmit} className="space-y-3">
             <div className="divide-y divide-line rounded-md border border-ink/20 bg-white focus-within:border-ink">
-              <PlaceField id="from" label="From" placeholder="e.g. Koramangala" field={from} onChange={(f) => { cancelLocate(); setFrom(f); }} onPick={(p) => pick('from', p)} onMap={() => openPicker('from')} onLocate={useMyLocation} locating={locating} dot="bg-white ring-[3px] ring-inset ring-safe" />
+              <PlaceField id="from" label="From" placeholder="e.g. Koramangala" field={from} onChange={(f) => { cancelLocate(); setFrom(f); }} onPick={(p) => pick('from', p)} onMap={() => openPicker('from')} onLocate={useMyLocation} locating={locating} locateError={locateError} dot="bg-white ring-[3px] ring-inset ring-safe" />
               <PlaceField id="to" label="To" placeholder="e.g. MG Road" field={to} onChange={setTo} onPick={(p) => pick('to', p)} onMap={() => openPicker('to')} dot="bg-risk" />
             </div>
 
