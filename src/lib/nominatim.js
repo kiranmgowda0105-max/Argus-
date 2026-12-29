@@ -24,7 +24,13 @@ function schedule(fn) {
   return run;
 }
 
-// Returns up to 5 places: [{ name, fullName, lat, lng }]
+// Is this a whole area (Koramangala, a long road) or one spot (a building, a bus stop)? ~300 m decides.
+export function isArea(boundingbox) {
+  const [south, north, west, east] = (boundingbox ?? []).map(Number);
+  return Math.max(north - south, east - west) > 0.003;
+}
+
+// Returns up to 5 places, best match first: [{ name, fullName, lat, lng, area }]
 export async function geocode(query) {
   const q = query.trim();
   if (!q) return [];
@@ -55,6 +61,7 @@ export async function geocode(query) {
     fullName: p.display_name,
     lat: Number(p.lat),
     lng: Number(p.lon),
+    area: isArea(p.boundingbox),
   }));
   cache.set(key, results);
   return results;

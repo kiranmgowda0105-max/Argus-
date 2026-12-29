@@ -6,7 +6,7 @@ import WhyPanel from '../components/WhyPanel.jsx';
 import SafetySlider from '../components/SafetySlider.jsx';
 import DepartureTime from '../components/DepartureTime.jsx';
 import PlacePicker from '../components/PlacePicker.jsx';
-import { geocode, reverseGeocode } from '../lib/nominatim.js';
+import { reverseGeocode } from '../lib/nominatim.js';
 import { locateMe, ROUGH_ACCURACY_M } from '../lib/locate.js';
 import { fetchRoutes } from '../lib/ors.js';
 import { scoreRoute, recommend, prepareContext } from '../lib/scoring.js';
@@ -14,11 +14,11 @@ import { DEFAULT_SAFETY_WEIGHT, SCORE_DISCLAIMER } from '../lib/config.js';
 import { useScoringData } from '../hooks/useScoringData.js';
 import { fetchApprovedReports, heatPoints, inBengaluru } from '../lib/reports.js';
 import { saveDraft } from '../lib/trips.js';
-import { Car, Check, Flame, Footprints, LocateFixed, MapPin, MapPinned, Search, ShieldCheck } from 'lucide-react';
+import { Car, Check, Flame, Footprints, LocateFixed, MapPinned, Search, ShieldCheck } from 'lucide-react';
 import { Button, Fine, Notice, Segmented } from '../components/ui.jsx';
 import { SampleBadge } from '../components/Badges.jsx';
 
-const EMPTY = { text: '', options: [], selected: null };
+const EMPTY = { text: '', selected: null };
 const PROFILES = [
   { value: 'foot-walking', label: 'Walk', icon: Footprints },
   { value: 'driving-car', label: 'Drive', icon: Car },
@@ -44,8 +44,9 @@ function EnvStatus({ status }) {
 }
 
 // One of the two stacked place inputs. The dot on the left matches the start / end marker on the map.
-function PlaceField({ id, label, placeholder, field, onChange, onPick, onMap, onLocate, locating, locateError, dot }) {
+function PlaceField({ id, label, placeholder, field, onChange, onMap, onLocate, locating, locateError, dot }) {
   const tool = 'inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-brand-700 hover:bg-mist disabled:opacity-60';
+  const typed = Boolean(field.text.trim()) && !field.selected;
   return (
     <div>
       <div className="flex items-center gap-3 px-3">
@@ -54,7 +55,13 @@ function PlaceField({ id, label, placeholder, field, onChange, onPick, onMap, on
         <input
           id={id}
           value={field.text}
-          onChange={(e) => onChange({ text: e.target.value, options: [], selected: null })}
+          onChange={(e) => onChange({ text: e.target.value, selected: null })}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || !typed) return;
+            e.preventDefault(); // search this place on the map instead of submitting the whole form
+            e.currentTarget.blur();
+            onMap();
+          }}
           placeholder={placeholder}
           autoComplete="off"
           enterKeyHint="search"
@@ -70,30 +77,14 @@ function PlaceField({ id, label, placeholder, field, onChange, onPick, onMap, on
             {locating ? 'Finding you…' : 'My location'}
           </button>
         )}
-        <button type="button" onClick={onMap} aria-label={`${label}: ${field.selected ? 'adjust on map' : 'pick on map'}`} className={tool}>
+        <button type="button" onClick={onMap} aria-label={`${label}: ${field.selected ? 'adjust on map' : typed ? 'find on map' : 'pick on map'}`} className={tool}>
           <MapPinned aria-hidden="true" className="size-4" />
-          {field.selected ? 'Adjust on map' : 'Pick on map'}
+          {field.selected ? 'Adjust on map' : typed ? 'Find on map' : 'Pick on map'}
         </button>
       </div>
       {locateError && (
         <div className="px-3 pb-3">
           <Notice tone="error">{locateError}</Notice>
-        </div>
-      )}
-      {field.options.length > 1 && (
-        <div className="mx-2 mb-2 rounded-md bg-caution-soft p-1.5">
-          <p className="px-2 py-1 text-sm font-semibold text-[#5c3700]">Which one did you mean?</p>
-          {field.options.map((opt, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={() => onPick(opt)}
-              className="flex min-h-12 w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-white/70"
-            >
-              <MapPin aria-hidden="true" className="size-4 shrink-0 text-caution" />
-              <span className="min-w-0">{opt.fullName}</span>
-            </button>
-          ))}
         </div>
       )}
     </div>
@@ -107,7 +98,7 @@ export default function Home() {
   const [profile, setProfile] = useState('foot-walking');
   const [departAt, setDepartAt] = useState(''); // '' = leave now
   const [safetyWeight, setSafetyWeight] = useState(DEFAULT_SAFETY_WEIGHT);
-  const [status, setStatus] = useState('idle'); // idle | geocoding | routing
+  const [status, setStatus] = useState('idle'); // idle | routing
   const [error, setError] = useState('');
   const [routes, setRoutes] = useState([]);
   const [note, setNote] = useState('');
@@ -175,59 +166,33 @@ export default function Home() {
     }
   }
 
-  // Returns the chosen place, or null if the user must pick from several results.
-  async function resolve(field, setField, label) {
-    if (field.selected) return field.selected;
-    const results = await geocode(field.text);
-    if (!results.length) throw new Error(`No place found for "${field.text}" (${label}). Try a nearby landmark.`);
-    if (results.length === 1) {
-      setField({ ...field, options: [], selected: results[0] });
-      return results[0];
-    }
-    setField({ ...field, options: results });
-    return null;
-  }
-
-  async function handleSubmit(e) {
+  // A typed place opens the map right there, with the pin on it, to confirm or move.
+  function handleSubmit(e) {
     e.preventDefault();
     if (!from.text.trim() || !to.text.trim()) return setError('Enter both From and To.');
     setError('');
-    setStatus('geocoding');
-    try {
-      const s = await resolve(from, setFrom, 'From');
-      const d = await resolve(to, setTo, 'To');
-      if (s && d) await loadRoutes(s, d, profile);
-      else setStatus('idle');
-    } catch (err) {
-      setError(err.message);
-      setStatus('idle');
-    }
-  }
-
-  function pick(which, place) {
-    const field = which === 'from' ? from : to;
-    const updated = { ...field, options: [], selected: place };
-    if (which === 'from') setFrom(updated);
-    else setTo(updated);
-    const other = which === 'from' ? to.selected : from.selected;
-    if (other) loadRoutes(which === 'from' ? place : other, which === 'from' ? other : place, profile);
+    if (!from.selected) openPicker('from');
+    else if (!to.selected) openPicker('to');
+    else loadRoutes(from.selected, to.selected, profile);
   }
 
   // An exact point (GPS or map pin). The route uses these coordinates; the address is only a label.
-  function setPoint(which, point, label) {
+  // address: already known when the pin was left on a searched place.
+  function setPoint(which, point, label, address = null) {
     const setField = which === 'from' ? setFrom : setTo;
-    const place = { name: label, fullName: `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`, lat: point.lat, lng: point.lng };
+    const place = { name: address?.name ?? label, fullName: address?.fullName ?? `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`, lat: point.lat, lng: point.lng };
     if (which === 'from') cancelLocate();
     setError('');
-    setField({ text: label, options: [], selected: place });
+    setField({ text: place.name, selected: place });
     const { from: f, to: t, profile: prof } = latest.current;
     const other = which === 'from' ? t.selected : f.selected;
     if (other) loadRoutes(which === 'from' ? place : other, which === 'from' ? other : place, prof);
-    reverseGeocode(point).then((address) => {
-      if (!address) return;
+    if (address) return;
+    reverseGeocode(point).then((found) => {
+      if (!found) return;
       setField((cur) =>
         cur.selected?.lat === place.lat && cur.selected?.lng === place.lng
-          ? { ...cur, text: label === 'My location' ? label : address.name, selected: { ...cur.selected, ...address } }
+          ? { ...cur, text: label === 'My location' ? label : found.name, selected: { ...cur.selected, ...found } }
           : cur
       );
     });
@@ -259,7 +224,8 @@ export default function Home() {
 
   function openPicker(which) {
     cancelLocate();
-    setPicker({ which, start: (which === 'from' ? from : to).selected });
+    const field = latest.current[which];
+    setPicker({ which, start: field.selected, query: field.selected ? '' : field.text });
   }
   const closePicker = useCallback(() => setPicker(null), []);
 
@@ -291,13 +257,18 @@ export default function Home() {
     <div className="flex h-full flex-col md:flex-row">
       {picker && (
         <PlacePicker
+          key={picker.which}
+          query={picker.query}
           which={picker.which}
           start={picker.start}
           other={picker.which === 'from' ? to.selected : from.selected}
           onClose={closePicker}
-          onPick={(p) => {
-            setPicker(null);
-            setPoint(picker.which, p, 'Dropped pin');
+          onPick={(p, place) => {
+            setPoint(picker.which, p, 'Dropped pin', place);
+            // The other place was typed but not found yet: go straight on to it.
+            const next = picker.which === 'from' ? 'to' : 'from';
+            if (latest.current[next].text.trim() && !latest.current[next].selected) openPicker(next);
+            else setPicker(null);
           }}
         />
       )}
@@ -332,8 +303,8 @@ export default function Home() {
 
           <form onSubmit={handleSubmit} className="space-y-3">
             <div className="divide-y divide-line rounded-md border border-ink/20 bg-white focus-within:border-ink">
-              <PlaceField id="from" label="From" placeholder="e.g. Koramangala" field={from} onChange={(f) => { cancelLocate(); setFrom(f); }} onPick={(p) => pick('from', p)} onMap={() => openPicker('from')} onLocate={useMyLocation} locating={locating} locateError={locateError} dot="bg-white ring-[3px] ring-inset ring-safe" />
-              <PlaceField id="to" label="To" placeholder="e.g. MG Road" field={to} onChange={setTo} onPick={(p) => pick('to', p)} onMap={() => openPicker('to')} dot="bg-risk" />
+              <PlaceField id="from" label="From" placeholder="e.g. Koramangala" field={from} onChange={(f) => { cancelLocate(); setFrom(f); }} onMap={() => openPicker('from')} onLocate={useMyLocation} locating={locating} locateError={locateError} dot="bg-white ring-[3px] ring-inset ring-safe" />
+              <PlaceField id="to" label="To" placeholder="e.g. MG Road" field={to} onChange={setTo} onMap={() => openPicker('to')} dot="bg-risk" />
             </div>
 
             <DepartureTime value={departAt} onChange={setDepartAt} />
@@ -341,7 +312,7 @@ export default function Home() {
 
             <Button type="submit" disabled={busy} block size="lg" icon={busy ? undefined : Search}>
               {busy && <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />}
-              {status === 'geocoding' ? 'Finding places…' : status === 'routing' ? 'Finding routes…' : 'Find safer routes'}
+              {status === 'routing' ? 'Finding routes…' : 'Find safer routes'}
             </Button>
           </form>
 

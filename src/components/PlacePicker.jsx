@@ -2,14 +2,16 @@
 // moves the map under it (easier than tapping, because a finger never covers the spot).
 import { useEffect, useRef, useState } from 'react';
 import { MapContainer, TileLayer, Circle, CircleMarker, useMap, useMapEvents } from 'react-leaflet';
-import { LocateFixed, Minus, Plus, X } from 'lucide-react';
+import { LocateFixed, Minus, Plus, Search, X } from 'lucide-react';
 import { Button, Notice } from './ui.jsx';
-import { BENGALURU_CENTER } from '../lib/geo.js';
+import { BENGALURU_CENTER, haversineKm } from '../lib/geo.js';
+import { geocode } from '../lib/nominatim.js';
 import { inBengaluru } from '../lib/reports.js';
 import { locateMe, ROUGH_ACCURACY_M } from '../lib/locate.js';
 
 const MIN_PICK_ZOOM = 15; // further out, one pixel is too many metres to call it exact
 const CLOSE_ZOOM = 18;
+const AREA_ZOOM = 16;
 
 // Reports only the zoom level: re-rendering on every move made the map stutter on phones.
 function Controller({ mapRef, onZoom }) {
@@ -26,13 +28,19 @@ function Controller({ mapRef, onZoom }) {
 }
 
 // which: 'from' | 'to' · start: { lat, lng, accuracy? } | null · other: the already chosen other end
-export default function PlacePicker({ which, start, other, onPick, onClose }) {
+// query: what the user typed; the map goes straight to the best match with the pin on it.
+// onPick(point, place): place = the found { name, fullName } if the pin was left on it, else null.
+export default function PlacePicker({ which, start, other, query = '', onPick, onClose }) {
   const isFrom = which === 'from';
   const centre = start ?? other;
   const initial = { center: centre ? { lat: centre.lat, lng: centre.lng } : { lat: BENGALURU_CENTER[0], lng: BENGALURU_CENTER[1] }, zoom: start ? CLOSE_ZOOM : other ? 14 : 12 };
   const [zoom, setZoom] = useState(initial.zoom);
   const [me, setMe] = useState(start?.accuracy ? start : null);
   const [locating, setLocating] = useState(false);
+  const [text, setText] = useState(query);
+  const [found, setFound] = useState(null);
+  const [searching, setSearching] = useState(Boolean(query.trim()));
+  const searchRun = useRef(0); // only the newest search may move the map
   const [error, setError] = useState('');
   const mapRef = useRef(null);
   const open = useRef(true);
@@ -47,7 +55,37 @@ export default function PlacePicker({ which, start, other, onPick, onClose }) {
     };
   }, [onClose]);
 
+  async function goToPlace(q) {
+    if (!q.trim()) return;
+    const run = ++searchRun.current;
+    setSearching(true);
+    setError('');
+    try {
+      const [place] = await geocode(q);
+      if (!open.current || run !== searchRun.current) return;
+      if (!place) return setError(`"${q.trim()}" was not found. Add the area name, or move the map to the place.`);
+      setFound(place);
+      mapRef.current?.setView([place.lat, place.lng], place.area ? AREA_ZOOM : CLOSE_ZOOM, { animate: false });
+    } catch (err) {
+      if (open.current && run === searchRun.current) setError(err.message);
+    } finally {
+      if (open.current && run === searchRun.current) setSearching(false);
+    }
+  }
+  useEffect(() => {
+    goToPlace(query);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function handleSearch(e) {
+    e.preventDefault();
+    document.activeElement?.blur(); // hide the phone keyboard so the map is visible
+    goToPlace(text);
+  }
+
   async function goToMe() {
+    searchRun.current++;
+    setSearching(false);
     setLocating(true);
     setError('');
     try {
@@ -67,7 +105,7 @@ export default function PlacePicker({ which, start, other, onPick, onClose }) {
     const { lat, lng } = mapRef.current.getCenter();
     const p = { lat, lng };
     if (!inBengaluru(p)) return setError('ARGUS covers Bengaluru only. Please pick a place in the city.');
-    onPick(p);
+    onPick(p, found && haversineKm(p, found) < 0.01 ? found : null);
   }
 
   const tooFar = zoom < MIN_PICK_ZOOM;
@@ -80,6 +118,21 @@ export default function PlacePicker({ which, start, other, onPick, onClose }) {
           <X aria-hidden="true" className="size-6" />
         </button>
       </div>
+
+      <form onSubmit={handleSearch} role="search" className="flex shrink-0 items-center gap-2 border-b border-line bg-white px-4 py-2">
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          aria-label="Search for a place"
+          placeholder="Search a place or area"
+          autoComplete="off"
+          enterKeyHint="search"
+          className="h-12 min-w-0 flex-1 rounded-md border border-ink/20 bg-white px-3 text-base text-ink placeholder:text-ink/40 focus:border-ink focus:outline-none"
+        />
+        <button type="submit" aria-label="Search" disabled={searching} className="flex size-12 shrink-0 items-center justify-center rounded-md bg-ink text-white disabled:opacity-60">
+          <Search aria-hidden="true" className="size-5" />
+        </button>
+      </form>
 
       <div className="relative min-h-0 flex-1">
         <MapContainer center={[initial.center.lat, initial.center.lng]} zoom={initial.zoom} zoomControl={false} scrollWheelZoom="center" touchZoom="center" doubleClickZoom={false} className="h-full w-full">
@@ -112,16 +165,20 @@ export default function PlacePicker({ which, start, other, onPick, onClose }) {
       <div className="shrink-0 space-y-2.5 border-t border-line bg-white px-4 pt-3" style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))' }}>
         {error && <Notice tone="error">{error}</Notice>}
         <p className="text-center text-sm text-ink/70" role="status">
-          {locating
+          {searching
+            ? `Finding ${text.trim()}…`
+            : locating
             ? 'Finding your exact location…'
             : tooFar
               ? 'Tap your area on the map to zoom in.'
               : me && me.accuracy > ROUGH_ACCURACY_M
                 ? `Your location is only accurate to about ${Math.round(me.accuracy)} m. Move the map to the exact spot.`
-                : 'Move the map until the pin is on the exact spot.'}
+                : found
+                  ? `Showing ${found.name}. Move the map if the pin is not on the exact spot.`
+                  : 'Move the map until the pin is on the exact spot.'}
         </p>
-        <Button block size="lg" onClick={confirm} disabled={tooFar}>
-          {tooFar ? 'Zoom in to place the pin' : isFrom ? 'Start from here' : 'Go to this spot'}
+        <Button block size="lg" onClick={confirm} disabled={tooFar || searching}>
+          {searching ? 'Finding the place…' : tooFar ? 'Zoom in to place the pin' : isFrom ? 'Start from here' : 'Go to this spot'}
         </Button>
       </div>
     </div>
