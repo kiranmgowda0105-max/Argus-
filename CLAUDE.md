@@ -74,6 +74,8 @@ Alerts must arrive: `notifyContacts` with a `kind` saves each message per contac
 
 Street lights: BBMP 2024 map, RR Nagar zone only (`public/streetlights/<tile>.json`, loaded per tile by `src/lib/streetlights.js`, not precached). `npm run lights:import -- <all zone .kml files>` rebuilds them; Kiran downloads the KMLs by hand (OpenCity blocks bots).
 
+Simulation (`/demo`, public, "Simulation" button in the top bar): 10 steps on one saved ride (Vijayanagar to Ullal). `src/data/demoRide.json` holds real routes + street data and made-up reports/ratings (`is_sample`), built by `npm run demo:build` (ORS + `osm_cache`); `src/lib/demoRide.js` scores them with the real engine at a fixed time. It must never call `/api`, send a message or open `tel:`, so it does not use the real EmergencyBar/AreYouOk. Tests: `tests/demoRide.test.js`.
+
 OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (types police/hospital/clinic/ngo/activity/road), weekly refresh. Overpass is unreliable: 3 servers, client backoff 5 s/15 s/45 s/2 min, `npm run osm:prefetch` to warm.
 
 ## Env vars (names only)

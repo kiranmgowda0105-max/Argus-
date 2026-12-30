@@ -96,7 +96,7 @@ export default function WhyPanel({ route, index }) {
           </Row>
         ))}
         {reports.length === 0 && (
-          <Row points={0}>Not enough community data here. No reports within 50 m of this route.</Row>
+          <Row points={0}>{s.confidence.level === 'low' ? 'Not enough community data here. No reports' : 'No reported problems'} within 50 m of this route.</Row>
         )}
 
         {s.envLoaded ? (

@@ -16,8 +16,8 @@ import { DEFAULT_SAFETY_WEIGHT, SCORE_DISCLAIMER, STRETCH } from '../lib/config.
 import { useScoringData } from '../hooks/useScoringData.js';
 import { fetchApprovedReports, heatPoints, inBengaluru } from '../lib/reports.js';
 import { saveDraft } from '../lib/trips.js';
-import { Car, Check, Flame, Footprints, LocateFixed, MapPinned, Search, ShieldCheck } from 'lucide-react';
-import { Button, Fine, Notice, Segmented } from '../components/ui.jsx';
+import { Car, Check, CirclePlay, Flame, Footprints, LocateFixed, MapPinned, Search, ShieldCheck } from 'lucide-react';
+import { Button, ButtonLink, Fine, Notice, Segmented } from '../components/ui.jsx';
 import { SampleBadge } from '../components/Badges.jsx';
 
 const EMPTY = { text: '', selected: null };
@@ -414,10 +414,13 @@ export default function Home() {
           )}
 
           {scored.length === 0 && !error && status === 'idle' && (
+            <div className="space-y-3">
             <p className="text-sm leading-relaxed text-ink/60">
               ARGUS compares the routes between two places and scores each one from 0 to 100 using community reports, police stations,
               street lighting and busy places along the way.
             </p>
+            <ButtonLink to="/demo" variant="secondary" block icon={CirclePlay}>See how it works on a sample ride</ButtonLink>
+            </div>
           )}
         </div>
       </section>

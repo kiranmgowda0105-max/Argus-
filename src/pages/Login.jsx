@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth.jsx';
-import { LifeBuoy } from 'lucide-react';
+import { CirclePlay, LifeBuoy } from 'lucide-react';
 import { AuthCard, Field, SubmitButton } from '../components/AuthForm.jsx';
 import { ButtonLink, Notice } from '../components/ui.jsx';
 
@@ -40,6 +40,9 @@ export default function Login() {
         New to ARGUS? <Link to="/register" className="font-semibold text-brand-700 underline-offset-2 hover:underline">Create an account</Link>
       </p>
       <div className="mt-5 border-t border-line pt-5">
+        <ButtonLink to="/demo" variant="secondary" block icon={CirclePlay} className="mb-2.5">
+          See how ARGUS works
+        </ButtonLink>
         <ButtonLink to="/help" variant="secondary" block icon={LifeBuoy}>
           Helplines and your rights
         </ButtonLink>

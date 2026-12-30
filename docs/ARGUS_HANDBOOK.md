@@ -567,7 +567,7 @@ Each phase ends with: **run → test by hand → explain → commit and push**.
 
 **A. Import the repo in Vercel**
 1. vercel.com → **Add New… → Project** → import `kiranmgowda0105-max/Argus-` (allow Vercel access to the repo if asked).
-2. Project name: e.g. `argus-blr` → the address becomes `https://argus-blr.vercel.app`. Framework, build command and output folder come from `vercel.json` (Vite, `npm run build`, `dist`).
+2. Project name: e.g. `argus-bengaluru` → the address becomes `https://argus-bengaluru.vercel.app`. Framework, build command and output folder come from `vercel.json` (Vite, `npm run build`, `dist`).
 3. **Environment Variables** (all environments). Values are the same as in the local `.env`; you can paste the whole `.env` into the first Key field and Vercel splits it (then delete the empty `APP_BASE_URL` row).
 
 | Name | Where the value comes from |
@@ -585,13 +585,13 @@ Each phase ends with: **run → test by hand → explain → commit and push**.
 
 4. **Deploy.** `VITE_*` values are built into the page, so any change to them needs a redeploy.
 
-**B. APP_BASE_URL** — Project → Settings → Domains: copy the production address (`https://argus-blr.vercel.app`, not the long per-deployment address, which Vercel protects with a login). Settings → Environment Variables → add `APP_BASE_URL` = that address, no trailing slash. Deployments → latest → ⋯ → **Redeploy**. Tracking links and alert messages use it.
+**B. APP_BASE_URL** — Project → Settings → Domains: copy the production address (`https://argus-bengaluru.vercel.app`, not the long per-deployment address, which Vercel protects with a login). Settings → Environment Variables → add `APP_BASE_URL` = that address, no trailing slash. Deployments → latest → ⋯ → **Redeploy**. Tracking links and alert messages use it.
 
-**C. Supabase Auth URLs** — Supabase → Authentication → URL Configuration: **Site URL** = `https://argus-blr.vercel.app`; **Redirect URLs**: add `https://argus-blr.vercel.app/**` (keep `http://localhost:5173/**` for development). Confirmation emails then open the live site.
+**C. Supabase Auth URLs** — Supabase → Authentication → URL Configuration: **Site URL** = `https://argus-bengaluru.vercel.app`; **Redirect URLs**: add `https://argus-bengaluru.vercel.app/**` (keep `http://localhost:5173/**` for development). Confirmation emails then open the live site.
 
-**D. Telegram webhook** — stop `npm run telegram:poll` if it is running, then on the laptop: `npm run telegram:webhook -- https://argus-blr.vercel.app` (prints `✓ @<bot> now sends messages to …/api/telegram/webhook`). To do it in a browser instead: `npm run telegram:webhook -- https://argus-blr.vercel.app --print` prints the exact `https://api.telegram.org/bot<TOKEN>/setWebhook?url=…&secret_token=…` URL to open (it contains the token: don't share it). A URL **without** `secret_token` will not work, because the webhook refuses calls without Telegram's secret header. Check with `npm run telegram:webhook -- --info` (no `last_error_message`). While the webhook is set, `telegram:poll` can't be used.
+**D. Telegram webhook** — stop `npm run telegram:poll` if it is running, then on the laptop: `npm run telegram:webhook -- https://argus-bengaluru.vercel.app` (prints `✓ @<bot> now sends messages to …/api/telegram/webhook`). To do it in a browser instead: `npm run telegram:webhook -- https://argus-bengaluru.vercel.app --print` prints the exact `https://api.telegram.org/bot<TOKEN>/setWebhook?url=…&secret_token=…` URL to open (it contains the token: don't share it). A URL **without** `secret_token` will not work, because the webhook refuses calls without Telegram's secret header. Check with `npm run telegram:webhook -- --info` (no `last_error_message`). While the webhook is set, `telegram:poll` can't be used.
 
-**E. cron-job.org** — Create cronjob: URL `https://argus-blr.vercel.app/api/cron/check-trips`; schedule **every 2 minutes** (crontab `*/2 * * * *`); Advanced → request method **GET**, header `x-cron-secret` = the `CRON_SECRET` value; notify on failure; save → **Test run** → expect status 200 and `{"etaAlerts":0,"checkAlerts":0,"deleted":0,"errors":[]}` (401 = wrong header). This also keeps the free Supabase project from pausing.
+**E. cron-job.org** — Create cronjob: URL `https://argus-bengaluru.vercel.app/api/cron/check-trips`; schedule **every 2 minutes** (crontab `*/2 * * * *`); Advanced → request method **GET**, header `x-cron-secret` = the `CRON_SECRET` value; notify on failure; save → **Test run** → expect status 200 and `{"etaAlerts":0,"checkAlerts":0,"deleted":0,"errors":[]}` (401 = wrong header). This also keeps the free Supabase project from pausing.
 
 **F. Install on Android** — open the address in **Chrome** → log in → **Install app** (banner, or ⋮ menu → Install app / Add to home screen → Install). Open ARGUS from the home-screen icon (full screen, no address bar). On the first ride allow location ("While using the app"). Keep ARGUS open on screen during rides.
 
@@ -695,3 +695,7 @@ Use 5 real Bengaluru source and destination pairs, each run for a day and a nigh
 | Why not alert the police automatically? | There's no public integration, and false alerts have consequences, so we offer a one-tap 112 call and the nearest station. |
 | Is user data safe? | Location is collected only during trips, trips are deleted after 7 days, contacts consent, RLS protects every table, and secrets stay server-side. |
 | Why Supabase instead of Firebase? | One free service for auth, a SQL database, file storage and realtime. Firebase Storage now needs a paid plan, and SQL makes admin statistics and CSV export simpler. |
+
+## Simulation page
+
+Simulation (`/demo`, public, "Simulation" button in the top bar): 10 steps on one saved ride (Vijayanagar to Ullal). `src/data/demoRide.json` holds real routes + street data and made-up reports/ratings (`is_sample`), built by `npm run demo:build` (ORS + `osm_cache`); `src/lib/demoRide.js` scores them with the real engine at a fixed time. It must never call `/api`, send a message or open `tel:`, so it does not use the real EmergencyBar/AreYouOk. Tests: `tests/demoRide.test.js`.

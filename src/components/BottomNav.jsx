@@ -15,8 +15,8 @@ export default function BottomNav() {
     if (isAdmin) Promise.all([countPendingReports(), countPendingPlaces()]).then(([r, p]) => setPending(r + p));
   }, [isAdmin, location.pathname]);
 
-  // Hidden on the public tracking page and on the active ride screen (which has its own SOS / Call 112 bar).
-  if (!user || /^\/(track|trip)\//.test(location.pathname)) return null;
+  // Hidden on the public tracking page, in the simulation (own controls) and on the active ride screen (which has its own SOS / Call 112 bar).
+  if (!user || /^\/(track|trip|demo)(\/|$)/.test(location.pathname)) return null;
   const tabs = [
     { to: '/', label: 'Plan', Icon: Route, end: true },
     { to: '/ride', label: 'Ride', Icon: ShieldCheck, also: /^\/ride\// },

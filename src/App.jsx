@@ -49,6 +49,7 @@ const PlaceDetail = lazyPage(() => import('./pages/PlaceDetail.jsx'));
 const AdminStats = lazyPage(() => import('./pages/AdminStats.jsx'));
 const Profile = lazyPage(() => import('./pages/Profile.jsx'));
 const Privacy = lazyPage(() => import('./pages/Privacy.jsx'));
+const Simulation = lazyPage(() => import('./pages/Simulation.jsx'));
 
 function NotFound() {
   return (
@@ -107,6 +108,7 @@ export default function App() {
             <Route path="/ride/new" element={<Protected><RideStart /></Protected>} />
             <Route path="/trip/:id" element={<Protected><Trip /></Protected>} />
             <Route path="/track/:token" element={<Track />} />
+            <Route path="/demo" element={<Simulation />} />
             {/* Help pages work without logging in: helplines and rights must be reachable in an emergency. */}
             <Route path="/help" element={<Help />} />
             <Route path="/help/helplines" element={<Helplines />} />
