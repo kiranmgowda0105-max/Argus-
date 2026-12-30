@@ -11,6 +11,7 @@ import PlacePicker from '../components/PlacePicker.jsx';
 import { reverseGeocode } from '../lib/nominatim.js';
 import { locateMe, ROUGH_ACCURACY_M } from '../lib/locate.js';
 import { fetchRoutes, fetchRouteAround } from '../lib/ors.js';
+import { shapeKey, trafficLabel, withAround, withoutTraffic } from '../lib/traffic.js';
 import { scoreRoute, recommend, prepareContext, spotsToAvoid, worthShowing } from '../lib/scoring.js';
 import { DEFAULT_SAFETY_WEIGHT, SCORE_DISCLAIMER, STRETCH } from '../lib/config.js';
 import { useScoringData } from '../hooks/useScoringData.js';
@@ -120,17 +121,17 @@ export default function Home() {
   const [status, setStatus] = useState('idle'); // idle | routing
   const [error, setError] = useState('');
   const [routes, setRoutes] = useState([]);
-  const [search, setSearch] = useState(null); // { start, end, profile } of these routes
+  const [search, setSearch] = useState(null); // { start, end, profile, departAt, timing } of these routes; timing = traffic details from the server
   const [around, setAround] = useState(null); // extra route that keeps clear of reported problems
   const [note, setNote] = useState('');
-  const [selectedId, setSelectedId] = useState(null);
+  const [picked, setPicked] = useState(null); // shape of the route the user tapped; null = follow the recommendation
   const [showHeat, setShowHeat] = useState(true);
   const [heat, setHeat] = useState([]);
   const [picker, setPicker] = useState(null); // { which: 'from' | 'to', start } while the full-screen map is open
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState(''); // shown right under the button, not below the form
   const latest = useRef({}); // current values for GPS / address answers that arrive later
-  latest.current = { from, to, profile };
+  latest.current = { from, to, profile, departAt };
   const locateRun = useRef(0); // typing or picking another start cancels a GPS search
   const routeRun = useRef(0); // only the newest route search may show its result
 
@@ -143,7 +144,11 @@ export default function Home() {
 
   // Reports, route ratings and OpenStreetMap data for the area around the routes.
   const allRoutes = useMemo(() => (around ? [...routes, around] : routes), [routes, around]);
-  const { reports, ratings, env, lights, envStatus, error: dataError } = useScoringData(allRoutes);
+  // New times for the same roads must not load the street data again.
+  const roadsKey = allRoutes.map(shapeKey).sort().join('|');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const roads = useMemo(() => allRoutes, [roadsKey]);
+  const { reports, ratings, env, lights, envStatus, error: dataError } = useScoringData(roads);
   const ctx = useMemo(
     () =>
       prepareContext({
@@ -159,13 +164,39 @@ export default function Home() {
     [reports, ratings, env, lights, envStatus.loaded, envStatus.total]
   );
 
-  // Score every route in the browser. Changing the departure time re-scores instantly (no new API call).
-  const scored = useMemo(() => {
+  // Score every route in the browser. Changing the departure time re-scores instantly;
+  // driving times follow a moment later.
+  const { routes: scored, trafficUsed } = useMemo(() => {
     const now = new Date();
     const when = departAt ? new Date(departAt) : now;
     const list = allRoutes.map((r) => ({ ...r, safety: scoreRoute(r, ctx, { when, now }) }));
-    return list.filter((r) => !r.around || worthShowing(r, list.filter((o) => !o.around)));
-  }, [allRoutes, departAt, ctx]);
+    return withAround(list.filter((r) => !r.around), Boolean(search?.timing.trafficUsed), list.find((r) => r.around), worthShowing);
+  }, [allRoutes, search, departAt, ctx]);
+
+  // Driving times depend on when you leave. Not needed if the server has no traffic service.
+  const timesCurrent = !search?.timing.trafficAvailable || search.departAt === departAt;
+  useEffect(() => {
+    if (!search || timesCurrent) return;
+    let cancelled = false; // a newer time or search makes this answer old
+    const timer = setTimeout(async () => {
+      try {
+        const { routes: fresh, note: freshNote, ...timing } = await fetchRoutes(search.start, search.end, search.profile, departAt);
+        if (cancelled) return;
+        if (!fresh?.length) throw new Error('no routes');
+        setRoutes(fresh);
+        setNote(freshNote || '');
+        setSearch({ ...search, departAt, timing });
+      } catch {
+        if (cancelled) return;
+        setRoutes((r) => withoutTraffic(r)); // keep the routes, but not times for another hour
+        setSearch({ ...search, departAt, timing: { ...search.timing, trafficUsed: false, departAt: null } });
+      }
+    }, 700);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [search, departAt, timesCurrent]);
 
   // Do the suggested routes pass reported problems? Then ask once for a route around them.
   // The spots depend on the time (a dark street only counts at night), so they are compared as text.
@@ -173,10 +204,10 @@ export default function Home() {
   useEffect(() => {
     setAround(null);
     const avoid = JSON.parse(spots);
-    if (!search || !avoid.length) return;
+    if (!search || !timesCurrent || !avoid.length) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      fetchRouteAround(search.start, search.end, search.profile, avoid)
+      fetchRouteAround(search.start, search.end, search.profile, avoid, search.departAt)
         .then((r) => !cancelled && setAround(r))
         .catch(() => {}); // an extra: the normal routes stay
     }, 600);
@@ -184,14 +215,22 @@ export default function Home() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [spots, search]);
+  }, [spots, search, timesCurrent]);
 
   const rec = useMemo(() => recommend(scored, safetyWeight), [scored, safetyWeight]);
 
-  // Whenever the recommendation changes (new routes, time or slider), highlight it.
-  useEffect(() => {
-    setSelectedId(rec.recommendedId);
-  }, [rec.recommendedId]);
+  // The recommendation is highlighted until the user taps a route. That choice is remembered by its shape,
+  // because new driving times can change the route numbers.
+  const selectedId = (picked && scored.find((r) => shapeKey(r) === picked)?.id) || rec.recommendedId;
+  const selectRoute = (id) => {
+    const route = scored.find((r) => r.id === id);
+    if (route) setPicked(shapeKey(route));
+  };
+  // Moving the slider to another recommendation highlights that one.
+  function changeWeight(w) {
+    if (recommend(scored, w).recommendedId !== rec.recommendedId) setPicked(null);
+    setSafetyWeight(w);
+  }
 
   async function loadRoutes(start, end, prof) {
     const run = ++routeRun.current;
@@ -199,12 +238,14 @@ export default function Home() {
     setError('');
     setRoutes([]);
     setSearch(null);
+    setPicked(null);
+    const leaving = latest.current.departAt;
     try {
-      const data = await fetchRoutes(start, end, prof);
+      const { routes: found, note: foundNote, ...timing } = await fetchRoutes(start, end, prof, leaving);
       if (run !== routeRun.current) return;
-      setRoutes(data.routes);
-      setSearch({ start, end, profile: prof });
-      setNote(data.note || '');
+      setRoutes(found);
+      setSearch({ start, end, profile: prof, departAt: leaving, timing });
+      setNote(foundNote || '');
     } catch (err) {
       if (run === routeRun.current) setError(err.message);
     } finally {
@@ -280,6 +321,8 @@ export default function Home() {
     if (from.selected && to.selected) loadRoutes(from.selected, to.selected, p);
   }
 
+  const timesLabel = !search ? null : timesCurrent ? trafficLabel({ ...search.timing, profile: search.profile, trafficUsed }) : 'Updating time…';
+
   // Hand the chosen route (and the alternatives, for deviation checks) to the Start Ride form.
   function startRide() {
     const draft = {
@@ -288,6 +331,7 @@ export default function Home() {
       profile,
       selectedId,
       recommendedId: rec.recommendedId,
+      trafficLabel: timesLabel,
       routes: scored.map((r) => ({ id: r.id, coordinates: r.coordinates, distanceKm: r.distanceKm, durationMin: r.durationMin, score: r.safety.score, confidence: r.safety.confidence })),
     };
     saveDraft(draft);
@@ -334,7 +378,7 @@ export default function Home() {
           heatPoints={showHeat ? heat : []}
           routes={scored}
           selectedId={selectedId}
-          onSelect={setSelectedId}
+          onSelect={selectRoute}
           from={from.selected}
           to={to.selected}
           reports={scored.length ? reports : []}
@@ -388,7 +432,8 @@ export default function Home() {
                     safest={scored.length > 1 && r.id === rec.safestId}
                     recommended={scored.length > 1 && r.id === rec.recommendedId}
                     selected={r.id === selectedId}
-                    onSelect={() => setSelectedId(r.id)}
+                    onSelect={() => selectRoute(r.id)}
+                    trafficLabel={timesLabel}
                   />
                 ))}
               </ul>
@@ -396,7 +441,7 @@ export default function Home() {
               {selected && <StretchLegend stretches={selected.safety.stretches} />}
 
               {/* Not while street data loads: scores are still too low then, and the warning would flash. */}
-              {envStatus.state !== 'loading' && <RiskWarning routes={scored} selectedId={selectedId} onSelect={setSelectedId} />}
+              {envStatus.state !== 'loading' && <RiskWarning routes={scored} selectedId={selectedId} onSelect={selectRoute} />}
 
               {selected && from.selected && to.selected && (
                 <Button onClick={startRide} block size="lg" variant="safe" icon={ShieldCheck}>
@@ -405,7 +450,7 @@ export default function Home() {
               )}
 
               {scored.length > 1 && (
-                <SafetySlider value={safetyWeight} onChange={setSafetyWeight} routes={scored} recommendedId={rec.recommendedId} fastestId={rec.fastestId} />
+                <SafetySlider value={safetyWeight} onChange={changeWeight} routes={scored} recommendedId={rec.recommendedId} fastestId={rec.fastestId} />
               )}
 
               {selected && <WhyPanel route={selected} index={selectedIndex} />}

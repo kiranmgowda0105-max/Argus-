@@ -106,6 +106,7 @@ Around the route planner, the platform adds a **safe places map**, a **legal rig
 | Maps | **Leaflet** + **react-leaflet**, OpenStreetMap tiles, **Leaflet.heat** | Free, no billing |
 | Geocoding | **Nominatim** (OSM) | About 1 request per second max; search **on submit only**; send an identifying header or email param; cache results in memory |
 | Routing | **OpenRouteService (ORS)** Directions API, profile `foot-walking` or `driving-car`, `alternative_routes` | Called **through `/api/routes`** so the key stays secret. Base URL is now `https://api.heigit.org/openrouteservice/v2/` (the old `api.openrouteservice.org` was shut down on 24 Nov 2026; same key). Alternatives only work up to ~100 km. |
+| Traffic times (driving) | **TomTom Routing API** `calculateRoute` with `supportingPoints` | ORS finds the routes; TomTom only times the same shapes (`api/_lib/traffic.js`, 3 s timeout, length within 10%). Used only if every route gets a time, else the ORS times stay. No key = no traffic. Never changes safety scores. |
 | Spatial maths | **Turf.js** + a small grid index (`src/lib/spatial.js`) | Turf for route length and report distance; the grid index for fast checks against thousands of OSM places and road segments |
 | Police, services and street environment | **Overpass API** (OSM) | Fetched per 0.05° map tile (~5.5 km) through **`/api/osm`** and cached in `osm_cache`; refreshed weekly. Overpass is often overloaded: the API tries 3 public servers, the app retries missing tiles with backoff (5 s, 15 s, 45 s, 2 min) without blocking route search, and `npm run osm:prefetch` warms the cache for the demo area. |
 | Auth | **Supabase Auth** (email + password) | |
@@ -577,6 +578,7 @@ Each phase ends with: **run → test by hand → explain → commit and push**.
 | `VITE_SUPABASE_ANON_KEY` | Supabase → Project Settings → API Keys → **Publishable** key (`sb_publishable_…`) |
 | `SUPABASE_SERVICE_ROLE_KEY` | same page → **Secret** key (`sb_secret_…`) — secret |
 | `ORS_API_KEY` | openrouteservice / HeiGIT account dashboard → API key — secret |
+| `TOMTOM_API_KEY` | developer.tomtom.com dashboard → API key — secret (optional: traffic in driving times) |
 | `TELEGRAM_BOT_TOKEN` | Telegram @BotFather → /mybots → your bot → API Token — secret |
 | `VITE_TELEGRAM_BOT_USERNAME` | bot username without `@` |
 | `CRON_SECRET` | the long random string in `.env` (also used by cron-job.org) — secret |

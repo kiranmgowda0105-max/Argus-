@@ -1,11 +1,14 @@
 // POST /api/routes — proxy to OpenRouteService so the API key stays on the server.
-// Body: { start: {lat, lng}, end: {lat, lng}, profile: 'foot-walking' | 'driving-car', avoid?: [[lng, lat], ...] }
+// Body: { start: {lat, lng}, end: {lat, lng}, profile: 'foot-walking' | 'driving-car', avoid?: [[lng, lat], ...], departAt?: ISO time }
 // With avoid: one route that keeps clear of those spots (or none, if there is no way around).
-// Returns: { routes: [{ id, distanceKm, durationMin, coordinates: [[lng, lat]...], detour }], note }
+// Returns: { routes: [{ id, distanceKm, durationMin, baseMin, delayMin, coordinates: [[lng, lat]...], detour }], note,
+//            trafficUsed, trafficAvailable, departAt }
+// Driving: TomTom adds traffic to the times (api/_lib/traffic.js). departAt missing, invalid or past = now (returned as null).
 
 import { haversineKm } from '../src/lib/geo.js';
 import { AVOID } from '../src/lib/config.js';
 import { requireUser } from './_lib/auth.js';
+import { addTraffic, parseDepartAt, trafficConfigured } from './_lib/traffic.js';
 
 // api.openrouteservice.org was shut down in Nov 2026; ORS now lives under api.heigit.org (same API, same key).
 const ORS_URL = 'https://api.heigit.org/openrouteservice/v2/directions';
@@ -85,13 +88,17 @@ export default async function handler(req, res) {
 
   const coords = [[start.lng, start.lat], [end.lng, end.lat]];
 
+  const departAt = parseDepartAt(req.body.departAt);
+  const timing = { departAt: departAt?.toISOString() ?? null, trafficAvailable: profile === 'driving-car' && trafficConfigured() };
+
   const { avoid } = req.body;
   if (avoid !== undefined) {
     const valid = Array.isArray(avoid) && avoid.length > 0 && avoid.length <= AVOID.maxSpots && avoid.every((p) => Array.isArray(p) && isPoint({ lng: p[0], lat: p[1] }));
     if (!valid) return res.status(400).json({ error: `avoid must be 1 to ${AVOID.maxSpots} [lng, lat] points` });
     try {
       const [r] = await orsRequest(profile, coords, false, key, avoid);
-      return res.status(200).json({ routes: r ? [{ id: 'around', detour: false, ...r }] : [], note: null });
+      const timed = await addTraffic(r ? [{ id: 'around', detour: false, ...r }] : [], { profile, departAt });
+      return res.status(200).json({ ...timed, note: null, ...timing });
     } catch (err) {
       if (err.status === 429) return res.status(429).json({ error: 'Route service limit reached. Try again in a minute.' });
       return res.status(200).json({ routes: [], note: 'No way around the reported problems.' }); // e.g. every road is blocked
@@ -125,7 +132,8 @@ export default async function handler(req, res) {
     }
   }
 
-  routes.sort((a, b) => a.durationMin - b.durationMin);
-  const out = routes.slice(0, 3).map((r, i) => ({ id: `r${i + 1}`, detour: false, ...r }));
-  return res.status(200).json({ routes: out, note: out.length < 2 ? 'No alternative route found.' : null });
+  const byTime = (a, b) => a.durationMin - b.durationMin;
+  const timed = await addTraffic(routes.sort(byTime).slice(0, 3), { profile, departAt });
+  const out = timed.routes.sort(byTime).map((r, i) => ({ id: `r${i + 1}`, detour: false, ...r }));
+  return res.status(200).json({ routes: out, note: out.length < 2 ? 'No alternative route found.' : null, trafficUsed: timed.trafficUsed, ...timing });
 }

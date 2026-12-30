@@ -27,7 +27,7 @@ Browser uses the Supabase anon key (RLS-restricted); `api/` uses the service rol
 ```
 api/            routes.js, osm.js, trip/[action].js (start|ping|ok|extend|reached|cancel|track), sos.js,
                 contacts/test.js, cron/check-trips.js, telegram/webhook.js, account/delete.js,
-                _lib/{supabaseAdmin,telegram,auth,overpass,tripActions,alerts}.js   (8 functions; Vercel Hobby max 12)
+                _lib/{supabaseAdmin,telegram,auth,overpass,tripActions,alerts,traffic}.js   (8 functions; Vercel Hobby max 12)
 docs/           ARGUS_HANDBOOK.md, validation.md
 public/         manifest icons
 scripts/        seedReports.js, sampleData.js, fetchOsm.js, checkRls.js, checkRide.js, telegramWebhook.js, telegramPoll.js, cronLocal.js
@@ -76,10 +76,12 @@ Street lights: BBMP 2024 map, RR Nagar zone only (`public/streetlights/<tile>.js
 
 Simulation (`/demo`, public, "Simulation" button in the top bar): 10 steps on one saved ride (Vijayanagar to Ullal). `src/data/demoRide.json` holds real routes + street data and made-up reports/ratings (`is_sample`), built by `npm run demo:build` (ORS + `osm_cache`); `src/lib/demoRide.js` scores them with the real engine at a fixed time. It must never call `/api`, send a message or open `tel:`, so it does not use the real EmergencyBar/AreYouOk. Tests: `tests/demoRide.test.js`.
 
+Traffic (driving only): `/api/routes` sends each ORS route's shape to TomTom (`api/_lib/traffic.js`) and uses the times only if every route gets one (3 s, length ±10%); any failure = ORS times, `trafficUsed: false`. Each route has `baseMin` + `delayMin`. `src/lib/traffic.js` stops traffic and plain times being mixed with the "around" route; the chosen route is remembered by shape (`shapeKey`). Tests: `tests/traffic.test.js`.
+
 OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (types police/hospital/clinic/ngo/activity/road), weekly refresh. Overpass is unreliable: 3 servers, client backoff 5 s/15 s/45 s/2 min, `npm run osm:prefetch` to warm.
 
 ## Env vars (names only)
-`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_TELEGRAM_BOT_USERNAME`, `SUPABASE_URL`, `APP_BASE_URL` (not secret) · `SUPABASE_SERVICE_ROLE_KEY`, `ORS_API_KEY`, `TELEGRAM_BOT_TOKEN`, `CRON_SECRET` (secret, api only).
+`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_TELEGRAM_BOT_USERNAME`, `SUPABASE_URL`, `APP_BASE_URL` (not secret) · `SUPABASE_SERVICE_ROLE_KEY`, `ORS_API_KEY`, `TOMTOM_API_KEY` (optional), `TELEGRAM_BOT_TOKEN`, `CRON_SECRET` (secret, api only).
 
 ## Commands
 - `npm run dev` — app at http://localhost:5173. A small plugin in `vite.config.js` also runs the `api/*.js` handlers locally (reads server vars from `.env`), so no Vercel CLI is needed in dev. Files under `api/_lib/` are never exposed as routes.

@@ -51,7 +51,7 @@ export default function Privacy() {
       <Section title="Who else is involved">
         <ul className="list-disc space-y-1 pl-5">
           <li><b>Supabase</b> (database, login, photo storage) and <b>Vercel</b> (hosting).</li>
-          <li><b>OpenRouteService</b> gets the start and end points of a route search; <b>OpenStreetMap / Nominatim</b> get the pins you set on the planner map (to show their address), and place names that ARGUS's own list on your phone cannot find.</li>
+          <li><b>OpenRouteService</b> gets the start and end points of a route search; <b>TomTom</b> gets the shape of the suggested routes and the departure time when you choose Drive (to add traffic); <b>OpenStreetMap / Nominatim</b> get the pins you set on the planner map (to show their address), and place names that ARGUS's own list on your phone cannot find.</li>
           <li><b>Telegram</b> delivers alerts to your contacts.</li>
         </ul>
       </Section>
