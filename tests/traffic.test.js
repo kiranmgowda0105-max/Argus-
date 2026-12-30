@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('../api/_lib/auth.js', () => ({ requireUser: async () => ({ id: 'u1' }) }));
 import handler from '../api/routes.js';
 import { TRAFFIC_TIMEOUT_MS, parseDepartAt } from '../api/_lib/traffic.js';
-import { shapeKey, trafficLabel, withAround, withoutTraffic } from '../src/lib/traffic.js';
+import { routeTrafficLabel, shapeKey, trafficLabel, withAround, withoutTraffic } from '../src/lib/traffic.js';
 
 const start = { lat: 12.97, lng: 77.53 }, end = { lat: 12.95, lng: 77.48 };
 // Three ORS routes, recognised by the latitude of their middle point.
@@ -103,8 +103,22 @@ describe('/api/routes with traffic', () => {
     ['network error', () => { throw new TypeError('fetch failed'); }],
     ['route 11% longer', () => summary(9.99, 30, 23)],
     ['route 11% shorter', () => summary(8.01, 30, 23)],
-  ])('one route fails (%s): every route keeps its ORS time', async (_, answer) => {
+    ['rebuild refused', () => json({}, 400)],
+  ])('one route fails (%s): it gets an estimate from the others', async (_, answer) => {
     tomtom[12.962] = answer;
+    const res = await call();
+    expect(res.body.trafficUsed).toBe(true);
+    const odd = res.body.routes.find((r) => r.estimated);
+    expect(odd.coordinates[1][1]).toBe(12.962);
+    expect(odd.durationMin).toBeCloseTo((22 * (40 / 20 + 26 / 25)) / 2); // same slowdown as the timed routes
+    expect(odd.delayMin).toBeGreaterThan(0);
+    expect(res.body.routes.filter((r) => r.estimated)).toHaveLength(1);
+    expect(minutes(res)).toEqual([26, 33, 40]); // still sorted by time
+  });
+
+  it.each([429, 403, 400, 500])('no route can be timed (%i): ORS times as before', async (status) => {
+    const bad = () => json({}, status);
+    tomtom = { 12.961: bad, 12.962: bad, 12.963: bad };
     expectPlain(await call());
   });
 
@@ -119,13 +133,18 @@ describe('/api/routes with traffic', () => {
     expect(tomtomCalls).toHaveLength(4);
   });
 
-  it('no second try after a limit or a rejected key', async () => {
-    for (const status of [429, 403]) {
-      tomtomCalls = [];
-      tomtom[12.962] = () => json({}, status);
-      expectPlain(await call());
-      expect(tomtomCalls).toHaveLength(3);
-    }
+  it('too many requests this second: waits a moment and still gets the real time', async () => {
+    let n = 0;
+    tomtom[12.962] = () => (n++ ? summary(9, 30, 23) : json({}, 429));
+    const res = await call();
+    expect(minutes(res)).toEqual([26, 30, 40]);
+    expect(res.body.routes.some((r) => r.estimated)).toBe(false);
+  });
+
+  it('no second try after a rejected key', async () => {
+    tomtom[12.962] = () => json({}, 403);
+    expect((await call()).body.trafficUsed).toBe(true);
+    expect(tomtomCalls).toHaveLength(3);
   });
 
   it('a length difference within 10% is fine', async () => {
@@ -140,7 +159,7 @@ describe('/api/routes with traffic', () => {
     expect(tomtomCalls).toHaveLength(0);
   });
 
-  it('route around problems: also timed, or falls back alone', async () => {
+  it('route around problems: also timed, or left for the browser to estimate', async () => {
     const ok = await call({ avoid: [[77.5, 12.961]] });
     expect(ok.body).toMatchObject({ trafficUsed: true, routes: [{ id: 'around', durationMin: 28, baseMin: 26, delayMin: 1 }] });
     tomtom[12.97] = () => json({}, 429);
@@ -181,8 +200,12 @@ describe('browser rules', () => {
     const untimed = { ...r('around', 24, 24), trafficUsed: false };
     expect(withAround(main, true, timed, yes)).toEqual({ routes: [...main, timed], trafficUsed: true });
     const mixed = withAround(main, true, untimed, yes);
-    expect(mixed.trafficUsed).toBe(false);
-    expect(mixed.routes.map((x) => x.durationMin)).toEqual([20, 25, 24]);
+    expect(mixed.trafficUsed).toBe(true);
+    expect(mixed.routes.slice(0, 2)).toEqual(main);
+    expect(mixed.routes[2]).toMatchObject({ estimated: true, baseMin: 24 });
+    expect(mixed.routes[2].durationMin).toBeCloseTo((24 * (26 / 25 + 40 / 20)) / 2);
+    expect(routeTrafficLabel(mixed.routes[2], 'Includes traffic')).toBe('Estimated traffic');
+    expect(routeTrafficLabel(mixed.routes[0], 'Includes traffic')).toBe('Includes traffic');
     const other = withAround(withoutTraffic(main), false, timed, yes);
     expect(other.trafficUsed).toBe(false);
     expect(other.routes.map((x) => x.durationMin)).toEqual([20, 25, 24]);

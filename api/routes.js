@@ -1,7 +1,7 @@
 // POST /api/routes — proxy to OpenRouteService so the API key stays on the server.
 // Body: { start: {lat, lng}, end: {lat, lng}, profile: 'foot-walking' | 'driving-car', avoid?: [[lng, lat], ...], departAt?: ISO time }
 // With avoid: one route that keeps clear of those spots (or none, if there is no way around).
-// Returns: { routes: [{ id, distanceKm, durationMin, baseMin, delayMin, coordinates: [[lng, lat]...], detour }], note,
+// Returns: { routes: [{ id, distanceKm, durationMin, baseMin, delayMin, estimated?, coordinates: [[lng, lat]...], detour }], note,
 //            trafficUsed, trafficAvailable, departAt }
 // Driving: TomTom adds traffic to the times (api/_lib/traffic.js). departAt missing, invalid or past = now (returned as null).
 

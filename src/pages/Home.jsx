@@ -342,7 +342,7 @@ export default function Home() {
       selectedId,
       recommendedId: rec.recommendedId,
       trafficLabel: timesLabel,
-      routes: scored.map((r) => ({ id: r.id, coordinates: r.coordinates, distanceKm: r.distanceKm, durationMin: r.durationMin, score: r.safety.score, confidence: r.safety.confidence })),
+      routes: scored.map((r) => ({ id: r.id, coordinates: r.coordinates, distanceKm: r.distanceKm, durationMin: r.durationMin, estimated: r.estimated, score: r.safety.score, confidence: r.safety.confidence })),
     };
     saveDraft(draft);
     navigate('/ride/new', { state: { draft } });

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { RIDE_TYPES, TRIP } from '../lib/config.js';
 import { formatKm, formatMin } from '../lib/geo.js';
+import { routeTrafficLabel } from '../lib/traffic.js';
 import { displayBand } from '../lib/scoring.js';
 import { listContacts, isLinked } from '../lib/contacts.js';
 import { loadDraft, clearDraft, startTrip, uploadPlatePhoto, fetchOngoingTrip } from '../lib/trips.js';
@@ -149,7 +150,7 @@ export default function RideStart() {
                       {r.id === draft.recommendedId && <span className={`ml-2 text-xs font-semibold ${r.id === route.id ? 'text-white/80' : 'text-brand-700'}`}>Recommended</span>}
                       <span className={`num block text-sm ${r.id === route.id ? 'text-white/70' : 'text-ink/65'}`}>
                         {formatMin(r.durationMin)}, {formatKm(r.distanceKm)}
-                        {draft.trafficLabel && `, ${draft.trafficLabel.toLowerCase()}`}
+                        {draft.trafficLabel && `, ${routeTrafficLabel(r, draft.trafficLabel).toLowerCase()}`}
                       </span>
                     </span>
                     <span className="signage text-[2rem]" style={{ color: r.id === route.id ? band.onDark : band.hex }} aria-label={`Safety score ${Math.round(r.score)}, ${band.label}`}>

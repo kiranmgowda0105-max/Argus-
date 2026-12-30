@@ -1,10 +1,12 @@
 import { formatKm, formatMin } from '../lib/geo.js';
 import { displayBand } from '../lib/scoring.js';
+import { routeTrafficLabel } from '../lib/traffic.js';
 import { CONFIDENCE_LABELS } from '../lib/config.js';
 
 // One route option, styled like a metro line strip: the route's map colour as a stripe, the travel time
 // and the 0–100 score in signage numerals. The selected route turns ink.
-export default function RouteCard({ route, index, color, fastest, safest, recommended, selected, onSelect, trafficLabel }) {
+export default function RouteCard({ route, index, color, fastest, safest, recommended, selected, onSelect, trafficLabel: tripLabel }) {
+  const trafficLabel = routeTrafficLabel(route, tripLabel);
   const score = Math.round(route.safety.score);
   const band = displayBand(route.safety);
   const { level, items, sampleItems } = route.safety.confidence;
