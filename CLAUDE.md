@@ -78,6 +78,10 @@ Simulation (`/demo`, public, "Simulation" button in the top bar): 10 steps on on
 
 Traffic (driving only): `/api/routes` sends each ORS route's shape to TomTom (`api/_lib/traffic.js`) and uses the times only if every route gets one (3 s, length ±10%); any failure = ORS times, `trafficUsed: false`. Each route has `baseMin` + `delayMin`. `src/lib/traffic.js` stops traffic and plain times being mixed with the "around" route; the chosen route is remembered by shape (`shapeKey`). Tests: `tests/traffic.test.js`.
 
+Live ride in 3D (`LiveRideMap.jsx` on the trip screen): Leaflet always stays underneath, `RideMap3D.jsx` covers it once loaded, follows the person, and is removed on any failure (no WebGL, blocked, lost context, 20 s), so SOS never depends on it. 2D/3D switch saved in `argus.ride3d`.
+
+3D view (`src/components/Route3D.jsx`, shared parts `map3d.js`, camera maths in `src/lib/routeCamera.js`): "3D view" button on the planner map, MapLibre GL + OpenFreeMap `liberty` style (no key), loaded on demand and not precached. Leaflet stays the map everywhere else. Tests: `tests/routeCamera.test.js`.
+
 OSM data: 0.05° tiles (`src/lib/tiles.js`) → `/api/osm` → `osm_cache` (types police/hospital/clinic/ngo/activity/road), weekly refresh. Overpass is unreliable: 3 servers, client backoff 5 s/15 s/45 s/2 min, `npm run osm:prefetch` to warm.
 
 ## Env vars (names only)

@@ -94,3 +94,7 @@ body {
   color: var(--color-ink);
   cursor: pointer;
 }
+
+/* Live 3D ride map: keep MapLibre's buttons clear of the 2D/3D switch and the sheet over the bottom edge. */
+.ride-3d .maplibregl-ctrl-top-right { top: 3.5rem; }
+.ride-3d .maplibregl-ctrl-bottom-right { bottom: 1.1rem; }

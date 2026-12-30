@@ -17,7 +17,7 @@ import { DEFAULT_SAFETY_WEIGHT, SCORE_DISCLAIMER, STRETCH } from '../lib/config.
 import { useScoringData } from '../hooks/useScoringData.js';
 import { fetchApprovedReports, heatPoints, inBengaluru } from '../lib/reports.js';
 import { saveDraft } from '../lib/trips.js';
-import { Car, Check, CirclePlay, Flame, Footprints, LocateFixed, MapPinned, Search, ShieldCheck } from 'lucide-react';
+import { Box, Car, Check, CirclePlay, Flame, Footprints, LocateFixed, MapPinned, Search, ShieldCheck } from 'lucide-react';
 import { Button, ButtonLink, Fine, Notice, Segmented } from '../components/ui.jsx';
 import { SampleBadge } from '../components/Badges.jsx';
 
@@ -132,6 +132,8 @@ export default function Home() {
   const [locateError, setLocateError] = useState(''); // shown right under the button, not below the form
   const latest = useRef({}); // current values for GPS / address answers that arrive later
   latest.current = { from, to, profile, departAt };
+  const [View3D, setView3D] = useState(null); // the 3D view while it is open; its code is loaded on demand
+  const [error3D, setError3D] = useState('');
   const locateRun = useRef(0); // typing or picking another start cancels a GPS search
   const routeRun = useRef(0); // only the newest route search may show its result
 
@@ -323,6 +325,14 @@ export default function Home() {
 
   const timesLabel = !search ? null : timesCurrent ? trafficLabel({ ...search.timing, profile: search.profile, trafficUsed }) : 'Updating time…';
 
+  const close3D = useCallback(() => setView3D(null), []);
+  function open3D() {
+    setError3D('');
+    import('../components/Route3D.jsx')
+      .then((m) => setView3D(() => m.default))
+      .catch(() => setError3D('The 3D view could not load. Check your connection, or refresh the page and try again.'));
+  }
+
   // Hand the chosen route (and the alternatives, for deviation checks) to the Start Ride form.
   function startRide() {
     const draft = {
@@ -362,6 +372,7 @@ export default function Home() {
           }}
         />
       )}
+      {View3D && selected && <View3D routes={scored} selectedId={selectedId} reports={reports} onClose={close3D} />}
       <div className="relative h-[40vh] shrink-0 md:h-full md:flex-1">
         <button
           type="button"
@@ -374,6 +385,16 @@ export default function Home() {
           <Flame aria-hidden="true" className={`size-4 ${showHeat ? 'text-[#ffb27a]' : 'text-ink/50'}`} />
           {showHeat ? 'Reports heatmap on' : 'Reports heatmap off'}
         </button>
+        {selected && envStatus.state !== 'loading' && timesCurrent && ( // the view keeps the score it opens with, so wait for the final one
+          <button
+            type="button"
+            onClick={open3D}
+            className="absolute right-3 top-[4.25rem] z-[1000] inline-flex min-h-11 items-center gap-2 rounded-md border border-ink/20 bg-white px-3.5 text-sm font-semibold text-ink shadow-[var(--shadow-float)]"
+          >
+            <Box aria-hidden="true" className="size-4 text-brand-700" />
+            3D view
+          </button>
+        )}
         <MapView
           heatPoints={showHeat ? heat : []}
           routes={scored}
@@ -407,6 +428,7 @@ export default function Home() {
           </form>
 
           {error && <Notice tone="error">{error}</Notice>}
+          {error3D && <Notice tone="error">{error3D}</Notice>}
 
           {scored.length > 0 && (
             <div className="space-y-3 pt-1">

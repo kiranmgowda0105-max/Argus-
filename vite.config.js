@@ -82,7 +82,7 @@ function pwa() {
     },
     workbox: {
       globPatterns: ['**/*.{js,css,html,svg,png,ico,json,webmanifest}'],
-      globIgnores: ['**/places-index.json', '**/streetlights/*.json'], // big: downloaded only when needed
+      globIgnores: ['**/places-index.json', '**/streetlights/*.json', '**/Route3D-*', '**/RideMap3D-*', '**/map3d*', '**/maplibre*'], // big: downloaded only when needed
       navigateFallback: '/index.html',
       navigateFallbackDenylist: [/^\/api\//],
       cleanupOutdatedCaches: true,
@@ -95,5 +95,9 @@ export default defineConfig(({ mode }) => {
   // Make server-only variables from .env available to api/ handlers in dev.
   const env = loadEnv(mode, process.cwd(), '');
   for (const [k, v] of Object.entries(env)) if (process.env[k] === undefined) process.env[k] = v;
-  return { plugins: [react(), tailwindcss(), apiDevServer(), pwa()] };
+  return {
+    plugins: [react(), tailwindcss(), apiDevServer(), pwa()],
+    // The 3D map library gets its own file, so it can be left out of the precache (see globIgnores).
+    build: { rollupOptions: { output: { manualChunks: (id) => (id.includes('node_modules/maplibre-gl') ? 'maplibre' : undefined) } } },
+  };
 });

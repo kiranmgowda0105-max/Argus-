@@ -6,7 +6,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Check, CircleCheck, Clock, Copy, Locate, Map as MapIcon, MessageCircle, Navigation, Radio, Route, Send, ShieldCheck, Smartphone, Users } from 'lucide-react';
 import { Button, ButtonLink, Empty, Notice, Page, Spinner } from '../components/ui.jsx';
 import { RIDE_ICONS, iconFor } from '../components/icons.js';
-import RideMap from '../components/RideMap.jsx';
+import LiveRideMap from '../components/LiveRideMap.jsx';
 import EmergencyBar from '../components/EmergencyBar.jsx';
 import AreYouOk from '../components/AreYouOk.jsx';
 import DriverScreen from '../components/DriverScreen.jsx';
@@ -320,7 +320,7 @@ export default function Trip() {
       {showDriver && <DriverScreen trip={trip} me={position} mapsUrl={mapsUrl} onClose={() => setShowDriver(false)} />}
 
       <div className="relative h-[34vh] min-h-20 shrink">
-        <RideMap route={trip.route_geometry} alternatives={trip.alt_geometries ?? []} me={position} dest={dest} />
+        <LiveRideMap route={trip.route_geometry} alternatives={trip.alt_geometries ?? []} me={position} dest={dest} />
         <span className="absolute left-3 top-3 z-[1000] inline-flex items-center gap-2 rounded-md border border-ink/15 bg-white py-1.5 pl-2.5 pr-3 text-sm font-semibold text-ink shadow-[var(--shadow-float)]">
           <span className="relative flex size-2.5" aria-hidden="true">
             <span className="absolute inline-flex size-full animate-ping rounded-full bg-signal opacity-60 motion-reduce:hidden" />
