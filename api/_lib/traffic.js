@@ -17,8 +17,23 @@ export function parseDepartAt(value, now = Date.now()) {
   return Number.isFinite(t) && t > now ? new Date(t) : null;
 }
 
-// → { durationMin, delayMin } or null
+// How TomTom rebuilds our shape. 'track' is what it recommends for shapes from another routing service, but it
+// sometimes takes a shortcut; 'update' then stays on our roads.
+const MODES = ['track', 'update'];
+
+// → { durationMin, delayMin } or null. Both tries share one time limit.
 async function timeRoute(route, departAt, key) {
+  const signal = AbortSignal.timeout(TRAFFIC_TIMEOUT_MS); // covers reading the answers too
+  for (const mode of MODES) {
+    const { time, retry } = await askTomTom(route, departAt, key, mode, signal);
+    if (time) return time;
+    if (!retry) return null;
+  }
+  return null;
+}
+
+// retry: TomTom answered, but could not follow our roads this way. Not for limits, a bad key or timeouts.
+async function askTomTom(route, departAt, key, mode, signal) {
   try {
     const points = route.coordinates.map(([longitude, latitude]) => ({ latitude, longitude }));
     const at = (p) => `${p.latitude},${p.longitude}`;
@@ -28,23 +43,23 @@ async function timeRoute(route, departAt, key) {
       travelMode: 'car',
       departAt: departAt ? departAt.toISOString() : 'now',
       computeTravelTimeFor: 'all', // adds noTrafficTravelTimeInSeconds
-      reconstructionMode: 'track', // the mode TomTom recommends for shapes from another routing service
+      reconstructionMode: mode,
       routeRepresentation: 'summaryOnly',
     });
     const res = await fetch(`${TOMTOM_URL}/${at(points[0])}:${at(points[points.length - 1])}/json?${query}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ supportingPoints: points }),
-      signal: AbortSignal.timeout(TRAFFIC_TIMEOUT_MS), // covers reading the answer too
+      signal,
     });
-    if (!res.ok) return null;
+    if (!res.ok) return { retry: res.status === 400 }; // 400: this shape could not be rebuilt
     const s = (await res.json())?.routes?.[0]?.summary;
     const [length, time, free] = [s?.lengthInMeters, s?.travelTimeInSeconds, s?.noTrafficTravelTimeInSeconds];
-    if (!(length > 0) || !(time > 0)) return null;
-    if (Math.abs(length / 1000 - route.distanceKm) > MAX_LENGTH_DIFF * route.distanceKm) return null;
-    return { durationMin: time / 60, delayMin: free > 0 ? Math.max(0, (time - free) / 60) : 0 };
+    if (!(length > 0) || !(time > 0)) return { retry: false };
+    if (Math.abs(length / 1000 - route.distanceKm) > MAX_LENGTH_DIFF * route.distanceKm) return { retry: true };
+    return { time: { durationMin: time / 60, delayMin: free > 0 ? Math.max(0, (time - free) / 60) : 0 } };
   } catch {
-    return null;
+    return { retry: false };
   }
 }
 

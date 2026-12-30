@@ -47,7 +47,7 @@ beforeEach(() => {
     const body = JSON.parse(init.body);
     if (!String(url).startsWith('https://api.tomtom.com/')) return json({ features: (body.options ? [AROUND] : ORS).map(feature) });
     tomtomCalls.push({ url: new URL(url), body, init });
-    return tomtom[body.supportingPoints[1].latitude](init);
+    return tomtom[body.supportingPoints[1].latitude](init, new URL(url).searchParams.get('reconstructionMode'));
   }));
 });
 afterEach(() => {
@@ -106,6 +106,26 @@ describe('/api/routes with traffic', () => {
   ])('one route fails (%s): every route keeps its ORS time', async (_, answer) => {
     tomtom[12.962] = answer;
     expectPlain(await call());
+  });
+
+  it.each([
+    ['takes a shortcut', () => summary(8.01, 30, 23)],
+    ['cannot rebuild the shape', () => json({}, 400)],
+  ])('TomTom %s: one more try that stays on our roads', async (_, first) => {
+    tomtom[12.962] = (init, mode) => (mode === 'update' ? summary(9, 31, 23) : first());
+    const res = await call();
+    expect(res.body.trafficUsed).toBe(true);
+    expect(minutes(res)).toEqual([26, 31, 40]);
+    expect(tomtomCalls).toHaveLength(4);
+  });
+
+  it('no second try after a limit or a rejected key', async () => {
+    for (const status of [429, 403]) {
+      tomtomCalls = [];
+      tomtom[12.962] = () => json({}, status);
+      expectPlain(await call());
+      expect(tomtomCalls).toHaveLength(3);
+    }
   });
 
   it('a length difference within 10% is fine', async () => {

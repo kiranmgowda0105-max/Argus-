@@ -76,7 +76,7 @@ Street lights: BBMP 2024 map, RR Nagar zone only (`public/streetlights/<tile>.js
 
 Simulation (`/demo`, public, "Simulation" button in the top bar): 10 steps on one saved ride (Vijayanagar to Ullal). `src/data/demoRide.json` holds real routes + street data and made-up reports/ratings (`is_sample`), built by `npm run demo:build` (ORS + `osm_cache`); `src/lib/demoRide.js` scores them with the real engine at a fixed time. It must never call `/api`, send a message or open `tel:`, so it does not use the real EmergencyBar/AreYouOk. Tests: `tests/demoRide.test.js`.
 
-Traffic (driving only): `/api/routes` sends each ORS route's shape to TomTom (`api/_lib/traffic.js`) and uses the times only if every route gets one (3 s, length ±10%); any failure = ORS times, `trafficUsed: false`. Each route has `baseMin` + `delayMin`. `src/lib/traffic.js` stops traffic and plain times being mixed with the "around" route; the chosen route is remembered by shape (`shapeKey`). Tests: `tests/traffic.test.js`.
+Traffic (driving only): `/api/routes` sends each ORS route's shape to TomTom (`api/_lib/traffic.js`) and uses the times only if every route gets one (3 s, length ±10%; a mismatch is tried once more with `reconstructionMode=update`); any failure = ORS times, `trafficUsed: false`. Each route has `baseMin` + `delayMin`. `src/lib/traffic.js` stops traffic and plain times being mixed with the "around" route; the chosen route is remembered by shape (`shapeKey`). Tests: `tests/traffic.test.js`.
 
 Live ride in 3D (`LiveRideMap.jsx` on the trip screen): Leaflet always stays underneath, `RideMap3D.jsx` covers it once loaded, follows the person, and is removed on any failure (no WebGL, blocked, lost context, 20 s), so SOS never depends on it. 2D/3D switch saved in `argus.ride3d`.
 
